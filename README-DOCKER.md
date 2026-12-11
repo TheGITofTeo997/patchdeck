@@ -1,84 +1,91 @@
-# PatchDeck 2.13.6 - Docker AMD64 e ARM64
+# PatchDeck 2.13.6 - Docker on AMD64 and ARM64
 
-Un unico `docker-compose.yml` per PC/server AMD64 e Raspberry Pi ARM64.
-Docker costruisce localmente l'immagine per l'architettura dell'host: non serve
-impostare `platform` o modificare il file. Non viene creata un'immagine contenente
-entrambe le architetture; ogni utente costruisce quella adatta alla propria macchina.
-La release ZIP contiene il contesto di build, non un'immagine precompilata.
-Il compilatore Go viene eseguito nello stage Docker: non va installato sull'host.
+Use the same `docker-compose.yml` on AMD64 servers and 64-bit ARM64 Raspberry Pi.
+Docker builds the native image for the host, without a fixed `platform` setting.
+Each user builds one architecture; no multi-platform registry image is published.
+The ZIP contains the build context, not a prebuilt image. Go runs inside the
+Docker build stage and does not need to be installed on the host.
 
-## Requisiti
+## Requirements
 
-- Linux AMD64 oppure ARM64. Sul Raspberry: sistema e userspace a 64 bit;
-  `uname -m` deve mostrare `aarch64` e `dpkg --print-architecture` deve mostrare
-  `arm64`. ARM a 32 bit (`armhf`) non e' supportato da questa release.
-- Docker Engine 25 o successivo (healthcheck con start-interval), Docker Compose
-  v2 aggiornato e Buildx. Verificare con `docker version`, `docker compose version`
-  e `docker buildx version`.
-- Internet per immagini base e moduli Go; `openssl` per generare la chiave.
+- An AMD64 or ARM64 Linux host. On Raspberry Pi OS / Debian, `uname -m` should
+  return `aarch64` and `dpkg --print-architecture` should return `arm64`.
+  32-bit ARM (`armhf`) is not supported by this deployment.
+- Docker Engine 25 or later (for the health check start interval), an up-to-date
+  Docker Compose v2 plugin, and Buildx. Check with `docker version`,
+  `docker compose version`, and `docker buildx version`.
+- Internet access for base images and Go modules, and OpenSSL for key generation.
 
-## Installazione
+## Installation
 
-Clonare il proprio fork ed entrare nella sua directory, oppure estrarre lo ZIP
-Docker ed entrare in `patchdeck-docker`. I comandi sono identici su AMD64 e ARM64.
+Clone `https://github.com/theaccountofteo997/patchdeck.git` and enter its directory,
+or extract the Docker ZIP and enter `patchdeck-docker`.
+Use the same commands on AMD64 and ARM64:
 
 ```bash
-# Solo per una NUOVA installazione: non sovrascrive un .env esistente.
-(umask 077; set -C; printf 'PATCHDECK_MASTER_KEY=%s\nPUID=%s\nPGID=%s\nTZ=Europe/Rome\n' "$(openssl rand -hex 32)" "$(id -u)" "$(id -g)" > .env)
+# New installations only: refuse to overwrite an existing .env file.
+(
+  set -eu
+  umask 077
+  set -C
+  master_key=$(openssl rand -hex 32)
+  printf 'PATCHDECK_MASTER_KEY=%s\nPUID=%s\nPGID=%s\nTZ=Europe/Rome\n' \
+    "$master_key" "$(id -u)" "$(id -g)" > .env
+)
 
 docker compose config --quiet
-docker compose build --pull
-docker compose up -d --no-build --pull never
+docker compose up -d --build
 docker compose ps
 docker compose logs --tail=100
 ```
 
-In alternativa, per costruire e avviare con un solo comando:
+The image name is `theaccountofteo997/patchdeck:latest`. With `pull_policy: build`,
+Compose builds it locally rather than requiring it to exist in a registry.
+Docker selects the host architecture unless an external override such as
+`DOCKER_DEFAULT_PLATFORM` is set. Change `TZ` in `.env` to your preferred time zone.
+
+Open `https://YOUR_SERVER_IP:6070`, accept the self-signed certificate, and create
+the first administrator account. When using a reverse proxy that terminates TLS,
+set `PATCHDECK_TLS=false` in `.env`, point the proxy at HTTP port 6070, and access
+the dashboard through the proxy's HTTPS URL.
+
+## Data and updates
+
+`data/` holds the database and certificates. The master key in `.env` encrypts
+SSH credentials. Protect both in your backups and never upload them to GitHub.
+For migration, copy `data/` while the service is stopped and keep the original
+master key. The entrypoint assigns data ownership to the configured PUID/PGID.
+
+After backing up, update the source files while preserving `.env` and `data/`:
 
 ```bash
-docker compose up -d --build
+docker compose build --pull
+docker compose up -d --no-build --pull never
 ```
 
-`pull_policy: build` indica di costruire l'immagine dai sorgenti locali anziche'
-cercarla su un registry. L'immagine locale si chiama `patchdeck:2.13.6-local`.
-L'architettura viene scelta automaticamente da Docker (in assenza di override
-esterni come DOCKER_DEFAULT_PLATFORM).
-
-Aprire `https://IP_DEL_SERVER:6070`, accettare il certificato autofirmato e creare
-il primo account amministratore. Per un reverse proxy che termina TLS, aggiungere
-`PATCHDECK_TLS=false` al `.env` e configurare l'upstream HTTP sulla porta 6070.
-
-## Dati e aggiornamenti
-
-`data/` contiene il database e i certificati. La chiave nel `.env` cifra le
-credenziali SSH: conservarla con il backup, senza caricarla su GitHub.
-Per migrare, copiare `data/` a container fermo e mantenere la chiave originale.
-L'entrypoint assegna la proprieta' di `data/` al PUID/PGID configurato.
-Per aggiornare, sostituire i sorgenti mantenendo `.env` e `data/`, poi ripetere
-`docker compose up -d --build`.
-
-## Verifica manuale
+## Manual verification
 
 ```bash
-docker image inspect patchdeck:2.13.6-local --format '{{.Os}}/{{.Architecture}}'
+docker image inspect theaccountofteo997/patchdeck:latest --format '{{.Os}}/{{.Architecture}}'
 docker compose exec -T patchdeck /app/patchdeck healthcheck
 docker inspect patchdeck --format '{{.State.Health.Status}}'
-sh deploy/smoke-docker.sh patchdeck:2.13.6-local
+sh deploy/smoke-docker.sh theaccountofteo997/patchdeck:latest
 ```
 
-Attesi: `linux/amd64` o `linux/arm64` in base all'host, healthcheck con exit code 0
-e stato `healthy`. Lo smoke test usa un volume temporaneo senza contattare gli
-host dell'homelab; controlla HTTPS, HTTP, SQLite, UID/GID, riavvio e persistenza,
-poi elimina le proprie risorse temporanee.
+Expect `linux/amd64` or `linux/arm64` for the host, a successful health check, and
+`healthy` status. The smoke test uses a temporary volume without contacting
+homelab hosts. It checks HTTPS, HTTP, SQLite, custom UID/GID, restart, and volume
+persistence, then cleans up its own resources.
 
-## Nessuna build automatica su GitHub
+## Local builds only
 
-Non ci sono workflow GitHub o Forgejo per costruire o pubblicare immagini.
-Push, pull request e tag non avviano build. La build e la verifica sono locali.
-Il Dockerfile usa BUILDPLATFORM, TARGETOS e TARGETARCH per compilare Go senza CGO.
+There are no GitHub or Forgejo image build/publish workflows. Pushes, pull requests,
+and tags do not start image builds. Users build and verify locally.
+The Dockerfile uses BUILDPLATFORM, TARGETOS, and TARGETARCH to compile Go with CGO
+disabled, and sets executable permissions on the entrypoint for ZIP deployments.
 
-## Stato della verifica
+## Verification status
 
-Controllati staticamente configurazione, riferimenti e integrita' dello ZIP.
-Build Docker, test Go e avvio non eseguiti nell'ambiente di preparazione, dove
-Docker e Go non sono disponibili. Eseguire i controlli sopra prima dell'uso operativo.
+Configuration, references, and ZIP integrity have been checked statically.
+Docker builds, Go tests, and startup were not run in the preparation environment,
+where Docker and Go are unavailable. Run the checks above before operational use.

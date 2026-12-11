@@ -5,97 +5,96 @@
 <h1 align="center">PatchDeck</h1>
 
 <p align="center">
-  Una dashboard self-hosted per aggiornare le macchine del tuo homelab via SSH.<br />
-  Debian · Ubuntu · Proxmox · Docker AMD64 e ARM64
+  A self-hosted dashboard for patching your homelab over SSH.<br />
+  Debian · Ubuntu · Proxmox · Docker AMD64 and ARM64
 </p>
 
 <p align="center">
-  <a href="#installazione">Installazione</a> ·
-  <a href="#configurazione">Configurazione</a> ·
-  <a href="#aggiornamento">Aggiornamento</a> ·
-  <a href="README-DOCKER.md">Guida Docker</a>
+  <a href="#installation">Installation</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#updating">Updating</a> ·
+  <a href="README-DOCKER.md">Docker guide</a>
 </p>
 
-![Dashboard PatchDeck](docs/screenshots/dashboard-dark-desktop.png)
+![PatchDeck dashboard](docs/screenshots/dashboard-dark-desktop.png)
 
-PatchDeck controlla gli aggiornamenti disponibili, applica le patch, gestisce i
-riavvii e pianifica le operazioni su server raggiungibili via SSH. Non richiede
-l'installazione di un agente dedicato sulle macchine gestite.
+PatchDeck scans for available updates, applies patches, manages reboots, and
+schedules operations across Linux hosts reachable over SSH. No dedicated agent
+needs to be installed on managed hosts.
 
-Questo repository, [theaccountofteo997/patchdeck](https://github.com/theaccountofteo997/patchdeck),
-deriva dal progetto originale di [roydufek](https://github.com/roydufek/patchdeck)
-e adatta il deployment Docker alla build locale su **AMD64 e ARM64**, incluso
-Raspberry Pi con sistema operativo a 64 bit.
+This repository, [theaccountofteo997/patchdeck](https://github.com/theaccountofteo997/patchdeck),
+is based on [roydufek's original project](https://github.com/roydufek/patchdeck).
+This fork adapts Docker deployment for local builds on **AMD64 and ARM64**,
+including Raspberry Pi running a 64-bit operating system.
 
-## Funzionalità
+## Features
 
-- Scansione degli aggiornamenti e applicazione tramite `apt-get dist-upgrade`.
-- Operazioni su singoli host o gruppi, con output in tempo reale.
-- Rilevamento dei riavvii necessari e dei servizi da riavviare.
-- Pianificazione delle scansioni e degli aggiornamenti.
-- Tag, filtri, cronologia delle attività e notifiche.
-- Autenticazione SSH con chiave dedicata di PatchDeck, chiave importata o password.
-- Approvazione delle chiavi SSH degli host prima della connessione.
-- Accesso locale con TOTP opzionale, SSO OIDC e token API.
-- Credenziali SSH cifrate nel database con AES-256-GCM.
+- Scan for updates and apply them using `apt-get dist-upgrade`.
+- Run operations on individual hosts or groups with live output.
+- Detect pending reboots and services that need restarting.
+- Schedule scans and updates.
+- Organize hosts with tags and filters; review activity and receive notifications.
+- Authenticate over SSH with PatchDeck's own key, an imported key, or a password.
+- Approve SSH host keys before establishing trusted connections.
+- Sign in locally with optional TOTP, or use OIDC SSO and API tokens.
+- Store SSH credentials encrypted with AES-256-GCM.
 
-Ogni VM o container LXC va aggiunto come host separato: aggiornare il nodo Proxmox
-non aggiorna automaticamente i sistemi ospitati.
+Add each VM or LXC container as a separate host: patching a Proxmox node does not
+automatically update its guests.
 
-## Docker: un Compose per AMD64 e ARM64
+## Docker: one Compose file for AMD64 and ARM64
 
-Il repository include un solo [`docker-compose.yml`](docker-compose.yml).
-Docker costruisce l'immagine per l'architettura della macchina su cui viene
-eseguito: non occorre scegliere un Compose diverso per il Raspberry.
+The repository includes a single [`docker-compose.yml`](docker-compose.yml).
+Docker builds an image for the architecture of the machine running the build.
+You do not need a different Compose file for Raspberry Pi.
 
-Il nome dell'immagine locale è:
+The image name is:
 
 ```text
 theaccountofteo997/patchdeck:latest
 ```
 
-La configurazione usa `build` e `pull_policy: build`: l'utente costruisce l'immagine
-dai sorgenti. Il nome identifica la build locale; non presuppone che l'immagine
-sia pubblicata su Docker Hub. Il repository non esegue build o pubblicazioni
-automatiche tramite GitHub Actions o Forgejo.
+Compose uses `build` and `pull_policy: build`, so users build the image from the
+local source tree. The image name does not require an existing Docker Hub image.
+This repository has no GitHub Actions or Forgejo workflows that automatically
+build or publish images.
 
-## Requisiti
+## Requirements
 
-- Host Linux **AMD64** o **ARM64**.
-- Docker Engine **25 o successivo**, Docker Compose v2 aggiornato e Buildx.
-- Git per clonare il repository e OpenSSL per generare il segreto iniziale.
-- Accesso Internet durante la build per scaricare immagini base e dipendenze Go.
-- Accesso SSH alle macchine gestite e privilegi sufficienti per gli aggiornamenti.
+- An **AMD64** or **ARM64** Linux host.
+- Docker Engine **25 or later**, an up-to-date Docker Compose v2 plugin, and Buildx.
+- Git to clone the repository and OpenSSL to generate the initial secret.
+- Internet access during the build to download base images and Go dependencies.
+- SSH access to managed hosts, with sufficient privileges to install updates.
 
-Sul Raspberry servono kernel e userspace a 64 bit. Verifica con:
+Raspberry Pi requires a 64-bit kernel and userspace. Check them with:
 
 ```bash
 uname -m
 dpkg --print-architecture
 ```
 
-Su Raspberry Pi OS / Debian sono attesi rispettivamente `aarch64` e `arm64`.
-Questa configurazione non supporta sistemi ARM a 32 bit (`armhf`).
-Non occorre installare Go o Node.js sull'host: la compilazione avviene in Docker.
+On Raspberry Pi OS / Debian, expect `aarch64` and `arm64`, respectively.
+This deployment does not support 32-bit ARM systems (`armhf`).
+Go and Node.js do not need to be installed on the host: compilation runs in Docker.
 
-## Installazione
+## Installation
 
-### 1. Scarica i sorgenti
+### 1. Get the source
 
 ```bash
 git clone https://github.com/theaccountofteo997/patchdeck.git
 cd patchdeck
 ```
 
-In alternativa, scarica [`releases/patchdeck-2.13.6-docker.zip`](releases/patchdeck-2.13.6-docker.zip),
-estrailo ed entra nella cartella `patchdeck-docker`.
-Lo ZIP contiene tutti i file necessari alla build, non un'immagine precompilata.
-I passaggi successivi sono gli stessi.
+Alternatively, download [`releases/patchdeck-2.13.6-docker.zip`](releases/patchdeck-2.13.6-docker.zip),
+extract it, and enter the `patchdeck-docker` directory. The ZIP contains the full
+Docker build context, not a prebuilt image. The remaining steps are identical.
 
-### 2. Crea la configurazione
+### 2. Create your configuration
 
-Per una **nuova installazione**, genera una chiave casuale e salva gli ID del tuo
-utente. Il comando evita di sovrascrivere un `.env` già presente:
+For a **new installation**, generate a random master key and save your user and
+group IDs. This command refuses to overwrite an existing `.env` file:
 
 ```bash
 (
@@ -108,10 +107,11 @@ utente. Il comando evita di sovrascrivere un `.env` già presente:
 )
 ```
 
-Conserva `PATCHDECK_MASTER_KEY`: serve a decifrare le credenziali salvate.
-Se migri un database esistente, devi riutilizzare la sua chiave originale.
+Keep `PATCHDECK_MASTER_KEY` safe: it is required to decrypt stored credentials.
+When migrating an existing database, reuse its original master key.
+Change `TZ` to your preferred IANA time zone if needed.
 
-### 3. Costruisci e avvia
+### 3. Build and start
 
 ```bash
 docker compose config --quiet
@@ -120,88 +120,88 @@ docker compose ps
 docker compose logs --tail=100
 ```
 
-La prima build può richiedere diversi minuti, soprattutto su Raspberry Pi.
+The first build may take several minutes, especially on Raspberry Pi.
 
-### 4. Apri la dashboard
+### 4. Open the dashboard
 
-Visita **`https://IP_DEL_SERVER:6070`** e crea il primo account amministratore.
-Il certificato iniziale è autofirmato: il browser mostrerà un avviso.
+Visit **`https://YOUR_SERVER_IP:6070`** and create the first administrator account.
+The initial certificate is self-signed, so your browser will display a warning.
 
-Aggiungi gli host dalla dashboard. Per usare la chiave generata da PatchDeck,
-copia la chiave pubblica da **Settings → SSH key** nel file `authorized_keys`
-dell'utente remoto, quindi verifica e approva il fingerprint dell'host.
+Add hosts from the dashboard. To use PatchDeck's generated key, copy its public
+key from **Settings → SSH key** into the remote user's `authorized_keys` file,
+then verify and approve the host fingerprint.
 
-## Configurazione
+## Configuration
 
-Le seguenti variabili possono essere impostate nel `.env` e sono già collegate
-all'ambiente del container dal Compose incluso:
+These variables can be set in `.env`; the included Compose file already passes
+them to the container:
 
-| Variabile | Default nel Compose | Utilizzo |
+| Variable | Compose default | Purpose |
 | --- | --- | --- |
-| `PATCHDECK_MASTER_KEY` | Obbligatoria | Segreto casuale di almeno 32 caratteri per cifrare le credenziali. |
-| `PUID` | `1000` | UID con cui viene eseguito PatchDeck. |
-| `PGID` | `1000` | GID con cui viene eseguito PatchDeck. |
-| `TZ` | `Europe/Rome` | Fuso orario delle operazioni pianificate. |
-| `PATCHDECK_TLS` | `true` | HTTPS integrato; impostare `false` dietro un reverse proxy che termina TLS. |
+| `PATCHDECK_MASTER_KEY` | Required | A random secret of at least 32 characters used to encrypt credentials. |
+| `PUID` | `1000` | User ID used to run PatchDeck. |
+| `PGID` | `1000` | Group ID used to run PatchDeck. |
+| `TZ` | `Europe/Rome` | Time zone for scheduled operations. |
+| `PATCHDECK_TLS` | `true` | Built-in HTTPS; set to `false` behind a reverse proxy that terminates TLS. |
 
-La porta pubblicata è `6070`. Per cambiarla sull'host, modifica la parte sinistra
-di `6070:6070` in `docker-compose.yml`.
+The published port is `6070`. To change the host port, edit the left-hand side
+of `6070:6070` in `docker-compose.yml`.
 
-Per configurazioni avanzate aggiungi le variabili nella sezione `environment`
-del Compose. Tra quelle disponibili:
+For advanced configuration, add variables to the Compose `environment` section.
+Available options include:
 
-| Variabile | Default applicativo | Utilizzo |
+| Variable | Application default | Purpose |
 | --- | --- | --- |
-| `PATCHDECK_SSH_TIMEOUT_SECONDS` | `20` | Timeout della connessione SSH. |
-| `PATCHDECK_EXEC_TIMEOUT_SECONDS` | `600` | Durata massima dei comandi remoti. |
-| `PATCHDECK_CONNECTIVITY_TIMEOUT_SECONDS` | `15` | Timeout del controllo di raggiungibilità. |
-| `PATCHDECK_BULK_CONCURRENCY` | `4` | Numero massimo di host elaborati contemporaneamente. |
-| `PATCHDECK_APPLY_STAGGER_SECONDS` | `0` | Intervallo minimo fra l'avvio degli aggiornamenti sui vari host. |
-| `PATCHDECK_APPRISE_URL` | Non impostata | Destinazione predefinita delle notifiche. |
+| `PATCHDECK_SSH_TIMEOUT_SECONDS` | `20` | SSH connection timeout. |
+| `PATCHDECK_EXEC_TIMEOUT_SECONDS` | `600` | Maximum duration of remote commands. |
+| `PATCHDECK_CONNECTIVITY_TIMEOUT_SECONDS` | `15` | Host connectivity check timeout. |
+| `PATCHDECK_BULK_CONCURRENCY` | `4` | Maximum number of hosts processed concurrently. |
+| `PATCHDECK_APPLY_STAGGER_SECONDS` | `0` | Minimum delay between starting updates on different hosts. |
+| `PATCHDECK_APPRISE_URL` | Unset | Default notification destination. |
 
-Inserire una variabile soltanto nel `.env` non la passa automaticamente al
-container: deve essere referenziata dal Compose.
+Adding a variable only to `.env` does not automatically pass it to the container:
+it must also be referenced in Compose.
 
 ### Reverse proxy
 
-Con Traefik, Caddy o Nginx Proxy Manager che gestiscono HTTPS, aggiungi nel `.env`:
+When Traefik, Caddy, or Nginx Proxy Manager handles HTTPS, add this to `.env`:
 
 ```dotenv
 PATCHDECK_TLS=false
 ```
 
-Configura il proxy verso `http://IP_DEL_SERVER:6070` e accedi alla dashboard
-tramite l'URL HTTPS del proxy. I cookie di sessione richiedono HTTPS nel browser.
-Ricrea il servizio dopo le modifiche con `docker compose up -d`.
+Point the proxy to `http://YOUR_SERVER_IP:6070` and access the dashboard through
+the proxy's HTTPS URL. Session cookies require HTTPS in the browser.
+Apply configuration changes with `docker compose up -d`.
 
-## Verifica e gestione
+## Verification and management
 
 ```bash
-# Stato e healthcheck
+# Service status and health check
 docker compose ps
 docker compose exec -T patchdeck /app/patchdeck healthcheck
 
-# Architettura effettiva dell'immagine
+# Actual image architecture
 docker image inspect theaccountofteo997/patchdeck:latest --format '{{.Os}}/{{.Architecture}}'
 
-# Log e arresto
+# Follow logs and stop the deployment
 docker compose logs -f --tail=100
 docker compose down
 ```
 
-Per un test isolato di HTTPS, HTTP, SQLite, UID/GID, riavvio e persistenza:
+To test HTTPS, HTTP, SQLite, custom UID/GID, restart, and volume persistence:
 
 ```bash
 sh deploy/smoke-docker.sh theaccountofteo997/patchdeck:latest
 ```
 
-Il test usa risorse temporanee e non contatta gli host dell'homelab.
-La build e l'avvio su entrambe le architetture devono essere verificati
-nell'ambiente dell'utente; i controlli statici non sostituiscono questi test.
+This test uses temporary resources and does not contact your homelab hosts.
+Builds and startup on each architecture must be verified in the user's
+environment; static checks do not replace runtime tests.
 
-## Aggiornamento
+## Updating
 
-Esegui prima un backup di `.env` e `data/`, poi aggiorna i sorgenti e ricostruisci:
+Back up `.env` and `data/` before updating the source and rebuilding:
 
 ```bash
 git pull --ff-only
@@ -210,30 +210,31 @@ docker compose up -d --no-build --pull never
 docker compose ps
 ```
 
-Se usi lo ZIP, estrai i nuovi file mantenendo il tuo `.env` e la directory `data/`,
-poi esegui gli stessi comandi Docker. Non rigenerare la master key.
+If you use the ZIP, extract the updated files while keeping your existing `.env`
+and `data/`, then run the same Docker commands. Do not regenerate the master key.
 
-## Backup e credenziali
+## Backups and credentials
 
-Il volume `./data:/data` conserva database, certificati e stato dell'applicazione.
-Per una copia coerente, ferma il servizio, salva `.env` e tutta `data/`, poi riavvia:
+The `./data:/data` mount stores the database, certificates, and application state.
+For a consistent backup, stop the service, copy `.env` and the entire `data/`
+directory to a protected location, then start the service again:
 
 ```bash
 docker compose stop
-# Copia .env e data/ nella tua destinazione di backup protetta.
+# Copy .env and data/ to your protected backup destination.
 docker compose start
 ```
 
-Non caricare `.env`, chiavi private o `data/` su GitHub. Usa credenziali dedicate
-a PatchDeck e abilita la 2FA; mantieni la dashboard su una rete fidata o VPN.
-La cifratura del database non protegge le chiavi da chi compromette il server
-che esegue l'applicazione: PatchDeck deve poterle decifrare per collegarsi.
+Do not upload `.env`, private keys, or `data/` to GitHub. Use credentials dedicated
+to PatchDeck and enable 2FA; keep the dashboard on a trusted network or VPN.
+Database encryption does not protect keys from an attacker who compromises the
+server running the application: PatchDeck must be able to decrypt them to connect.
 
-## Crediti e licenza
+## Credits and license
 
-Applicativo originale: [roydufek/patchdeck](https://github.com/roydufek/patchdeck).
-Questo fork adatta il deployment Docker e la documentazione per
-`theaccountofteo997/patchdeck`, con Compose unico e build locale AMD64/ARM64.
+Original application: [roydufek/patchdeck](https://github.com/roydufek/patchdeck).
+This fork adapts Docker deployment and documentation for
+`theaccountofteo997/patchdeck`, with one Compose file and local AMD64/ARM64 builds.
 
-Distribuito secondo la [licenza MIT](LICENSE). I riferimenti di copyright
-dell'autore originale sono mantenuti nel file di licenza.
+Distributed under the [MIT license](LICENSE). The original author's copyright
+notices are preserved in the license file.

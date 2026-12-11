@@ -1,7 +1,7 @@
 services:
   patchdeck:
     # No fixed platform: Docker builds for the host (AMD64 or ARM64).
-    image: patchdeck:2.13.6-local
+    image: theaccountofteo997/patchdeck:latest
     pull_policy: build
     build:
       context: .
@@ -15,7 +15,7 @@ services:
       PGID: ${PGID:-1000}
       TZ: ${TZ:-Europe/Rome}
       PATCHDECK_PORT: 6070
-      PATCHDECK_MASTER_KEY: ${PATCHDECK_MASTER_KEY:?Impostare PATCHDECK_MASTER_KEY nel file .env}
+      PATCHDECK_MASTER_KEY: ${PATCHDECK_MASTER_KEY:?Set PATCHDECK_MASTER_KEY in the .env file}
       PATCHDECK_TLS: ${PATCHDECK_TLS:-true}
       # Optional overrides (see README.md):
       # PATCHDECK_SSH_TIMEOUT_SECONDS: 20
