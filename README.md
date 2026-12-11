@@ -163,6 +163,11 @@ Hit **+** to add a server's SSH details — or paste the `ssh …` command you'd
 
 ## Building from Source
 
+For Raspberry Pi / ARM64, see [the dedicated Docker guide](README-DOCKER-ARM64.md)
+and use `docker-compose.arm64.yml`. The GitHub release workflow now publishes
+`linux/amd64` and `linux/arm64` after native tests on both architectures. Existing
+upstream registry tags are not changed by these local modifications.
+
 ```bash
 git clone https://github.com/roydufek/patchdeck.git
 cd patchdeck

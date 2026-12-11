@@ -3,13 +3,16 @@
 # --- Build backend ---
 # The frontend is server-rendered by the Go binary (html/template + HTMX, assets embedded),
 # so there is no Node/Vite build stage as of v2.0.0 — the whole JS toolchain is gone.
-FROM golang:1.26-alpine AS api-build
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS api-build
+ARG TARGETOS
+ARG TARGETARCH
 WORKDIR /src
 RUN apk add --no-cache git
-COPY api/go.mod ./api/go.mod
+COPY api/go.mod api/go.sum ./api/
 RUN cd api && go mod download
 COPY api ./api
-RUN cd api && CGO_ENABLED=0 go build -ldflags='-s -w' -o /out/patchdeck ./cmd/server
+RUN cd api && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -trimpath -ldflags='-s -w' -o /out/patchdeck ./cmd/server
 
 # --- Final runtime image ---
 # Plain Alpine — no python/Apprise. Notifications are delivered natively by the Go
@@ -33,7 +36,10 @@ RUN apk upgrade --no-cache \
     && test -s /etc/ssl/certs/ca-certificates.crt
 
 COPY --from=api-build /out/patchdeck /app/patchdeck
-COPY entrypoint.sh /app/entrypoint.sh
+# ZIP downloads do not reliably preserve executable permissions. Also tolerate
+# Windows line endings when the build context was extracted on Windows.
+COPY --chmod=755 entrypoint.sh /app/entrypoint.sh
+RUN sed -i 's/\r$//' /app/entrypoint.sh
 
 EXPOSE 6070
 

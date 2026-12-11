@@ -1,0 +1,20 @@
+services:
+  patchdeck:
+    image: patchdeck:2.13.6-arm64
+    platform: linux/arm64
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: patchdeck
+    restart: unless-stopped
+    ports:
+      - "6070:6070"
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Europe/Rome}
+      PATCHDECK_PORT: 6070
+      PATCHDECK_MASTER_KEY: ${PATCHDECK_MASTER_KEY:?Impostare PATCHDECK_MASTER_KEY nel file .env}
+      PATCHDECK_TLS: ${PATCHDECK_TLS:-true}
+    volumes:
+      - ./data:/data
