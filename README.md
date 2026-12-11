@@ -22,7 +22,7 @@ PatchDeck scans for available updates, applies patches, manages reboots, and
 schedules operations across Linux hosts reachable over SSH. No dedicated agent
 needs to be installed on managed hosts.
 
-This repository, [theaccountofteo997/patchdeck](https://github.com/theaccountofteo997/patchdeck),
+This repository, [TheGITofTeo997/patchdeck](https://github.com/TheGITofTeo997/patchdeck),
 is based on [roydufek's original project](https://github.com/roydufek/patchdeck).
 This fork adapts Docker deployment for local builds on **AMD64 and ARM64**,
 including Raspberry Pi running a 64-bit operating system.
@@ -48,7 +48,10 @@ The repository includes a single [`docker-compose.yml`](docker-compose.yml).
 Docker builds an image for the architecture of the machine running the build.
 You do not need a different Compose file for Raspberry Pi.
 
-The image name is:
+GitHub source: [TheGITofTeo997/patchdeck](https://github.com/TheGITofTeo997/patchdeck).
+Docker Hub image: `theaccountofteo997/patchdeck:latest`.
+
+The image name used by Compose is:
 
 ```text
 theaccountofteo997/patchdeck:latest
@@ -58,6 +61,14 @@ Compose uses `build` and `pull_policy: build`, so users build the image from the
 local source tree. The image name does not require an existing Docker Hub image.
 This repository has no GitHub Actions or Forgejo workflows that automatically
 build or publish images.
+
+### Build toolchain
+
+The Docker builder is pinned to Go **1.27.5** (`golang:1.27.5-alpine`), and
+`api/go.mod` requires at least that version. This includes the fix for
+[CVE-2026-97050](https://pkg.go.dev/vuln/GO-2026-7038) in the Go standard library.
+Rebuild the application image to update the embedded standard library; restarting
+an existing container does not update its compiled binary.
 
 ## Requirements
 
@@ -83,11 +94,11 @@ Go and Node.js do not need to be installed on the host: compilation runs in Dock
 ### 1. Get the source
 
 ```bash
-git clone https://github.com/theaccountofteo997/patchdeck.git
+git clone https://github.com/TheGITofTeo997/patchdeck.git
 cd patchdeck
 ```
 
-Alternatively, download [`releases/patchdeck-2.13.6-docker.zip`](releases/patchdeck-2.13.6-docker.zip),
+Alternatively, download [`releases/patchdeck-2.13.7-docker.zip`](releases/patchdeck-2.13.7-docker.zip),
 extract it, and enter the `patchdeck-docker` directory. The ZIP contains the full
 Docker build context, not a prebuilt image. The remaining steps are identical.
 
@@ -174,6 +185,36 @@ Point the proxy to `http://YOUR_SERVER_IP:6070` and access the dashboard through
 the proxy's HTTPS URL. Session cookies require HTTPS in the browser.
 Apply configuration changes with `docker compose up -d`.
 
+## Telegram notifications
+
+In **Settings → Notifications**, use an Apprise-style destination URL:
+
+```text
+tgram://BOT_TOKEN/CHAT_ID
+```
+
+`telegram://` is also supported. Use the bot token from BotFather and the target
+chat ID, not the bot username. For private chats, open the bot and send `/start`
+first. For groups and channels, add the bot and grant posting permissions where
+required. Keep any minus sign in a group or supergroup ID.
+
+For a forum topic, add its message thread ID:
+
+```text
+tgram://BOT_TOKEN/-1001234567890?message_thread_id=42
+```
+
+The test button reports known Telegram errors with actionable hints without
+echoing tokens or raw API responses. HTTP 400 alone does not identify the cause:
+check the chat ID, bot access, and topic ID based on the displayed hint.
+
+## Two-factor authentication
+
+Open **Settings → Two-factor authentication**, select **Set up 2FA**, and scan
+the QR code with an authenticator app. You can also enter the displayed secret
+manually. Enter the current six-digit code to confirm and save the recovery codes.
+The QR is generated locally and embedded in the page; no external QR service is used.
+
 ## Verification and management
 
 ```bash
@@ -234,7 +275,7 @@ server running the application: PatchDeck must be able to decrypt them to connec
 
 Original application: [roydufek/patchdeck](https://github.com/roydufek/patchdeck).
 This fork adapts Docker deployment and documentation for
-`theaccountofteo997/patchdeck`, with one Compose file and local AMD64/ARM64 builds.
+`TheGITofTeo997/patchdeck`, with one Compose file and local AMD64/ARM64 builds.
 
 Distributed under the [MIT license](LICENSE). The original author's copyright
 notices are preserved in the license file.

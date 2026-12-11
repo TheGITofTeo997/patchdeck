@@ -3,7 +3,7 @@
 # --- Build backend ---
 # The frontend is server-rendered by the Go binary (html/template + HTMX, assets embedded),
 # so there is no Node/Vite build stage as of v2.0.0 — the whole JS toolchain is gone.
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS api-build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS api-build
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src

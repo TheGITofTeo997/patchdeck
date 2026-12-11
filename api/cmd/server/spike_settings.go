@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/base64"
+	"html/template"
 	"net/http"
 	"strconv"
 	"strings"
@@ -223,6 +224,13 @@ func (a *app) nextAuditSave(w http.ResponseWriter, r *http.Request) {
 
 // --- two-factor (TOTP) ------------------------------------------------------------
 
+// totpQRDataURL marks only a server-generated PNG as a trusted image URL.
+// html/template otherwise replaces data: URLs with #ZgotmplZ. Never use this
+// conversion for user-provided URLs or arbitrary content.
+func totpQRDataURL(png []byte) template.URL {
+	return template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(png))
+}
+
 func (a *app) nextTotpSetup(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.nextUser(r)
 	if !ok {
@@ -251,7 +259,7 @@ func (a *app) nextTotpSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	a.renderNext(w, "totpcard", a.totpData(r, map[string]any{
 		"Setup": true, "Secret": secret,
-		"QR": "data:image/png;base64," + base64.StdEncoding.EncodeToString(png),
+		"QR": totpQRDataURL(png),
 	}))
 }
 
@@ -268,7 +276,7 @@ func (a *app) nextTotpConfirm(w http.ResponseWriter, r *http.Request) {
 		png, _ := qrcode.Encode(mustOtpauth(user.Username, secret), qrcode.Medium, 200)
 		a.renderNext(w, "totpcard", a.totpData(r, map[string]any{
 			"Setup": true, "Secret": secret, "Err": msg,
-			"QR": "data:image/png;base64," + base64.StdEncoding.EncodeToString(png),
+			"QR": totpQRDataURL(png),
 		}))
 	}
 	if secret == "" || code == "" {

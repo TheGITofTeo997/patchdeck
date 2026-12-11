@@ -9,6 +9,7 @@ package notify
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -159,9 +160,12 @@ func (d *Dispatcher) execute(m *httpMessage) error {
 		return fmt.Errorf("notification delivery failed: %w", scrub(err))
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	response, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if hostOf(m.url) == "api.telegram.org" {
+			return fmt.Errorf("notification rejected by api.telegram.org (HTTP %d): %s", resp.StatusCode, telegramErrorHint(resp.StatusCode, response))
+		}
 		return fmt.Errorf("notification rejected by %s (HTTP %d)", hostOf(m.url), resp.StatusCode)
 	}
 	return nil
@@ -182,4 +186,40 @@ func hostOf(raw string) string {
 		return u.Host
 	}
 	return "destination"
+}
+
+// telegramErrorHint translates known API failures without echoing the raw body,
+// request URL, bot token, chat ID, or message content into logs and the UI.
+func telegramErrorHint(status int, response []byte) string {
+	var result struct {
+		Description string `json:"description"`
+	}
+	_ = json.Unmarshal(response, &result)
+	description := strings.ToLower(strings.TrimSpace(result.Description))
+	switch description {
+	case "bad request: chat not found":
+		return "chat not found; check the chat ID, send /start to the bot for a private chat, or add the bot to the target group/channel"
+	case "bad request: message thread not found":
+		return "message thread not found; check message_thread_id and the target forum topic"
+	case "bad request: message is too long":
+		return "message exceeds Telegram's length limit"
+	case "bad request: message text is empty":
+		return "message text is empty"
+	case "bad request: not enough rights to send text messages to the chat", "forbidden: bot is not a member of the channel chat", "forbidden: bot was kicked from the supergroup chat", "forbidden: bot was kicked from the group chat":
+		return "the bot cannot send to this chat; check membership and posting permissions"
+	case "forbidden: bot was blocked by the user":
+		return "the bot is blocked; unblock it and send /start"
+	case "bad request: group chat was upgraded to a supergroup chat":
+		return "the group was upgraded to a supergroup; update the configured chat ID"
+	}
+	switch status {
+	case http.StatusUnauthorized, http.StatusNotFound:
+		return "check the bot token from BotFather"
+	case http.StatusForbidden:
+		return "check whether the bot is blocked or lacks access to the target chat"
+	case http.StatusTooManyRequests:
+		return "Telegram rate limit reached; wait before retrying"
+	default:
+		return "check the chat ID, bot access, and optional message_thread_id; Telegram rejected the request"
+	}
 }

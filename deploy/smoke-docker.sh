@@ -1,7 +1,7 @@
 #!/bin/sh
 # Isolated smoke test. Never connects to homelab hosts or uses production data.
 set -eu
-image=${1:-patchdeck:2.13.6-arm64}
+image=${1:-theaccountofteo997/patchdeck:latest}
 name="patchdeck-smoke-$$"
 volume="$name-data"
 cleanup() {

@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+!.env.example
+data
+api/data
+work
+outputs
+*.zip
+*.tar

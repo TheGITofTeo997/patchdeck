@@ -118,18 +118,37 @@ func buildDiscord(target, title, body string) (*httpMessage, error) {
 	return jsonMessage("POST", endpoint, nil, map[string]any{"content": truncateRunes(content, 1900), "username": title})
 }
 
-// tgram://bottoken/chatid   (telegram:// also accepted). Only the first chat id is used.
+// tgram://bottoken/chatid[?message_thread_id=N] (telegram:// also accepted).
+// Only the first chat ID is used, matching the existing URL convention.
 func buildTelegram(target, title, body string) (*httpMessage, error) {
-	parts := strings.Split(strings.Trim(stripScheme(target), "/"), "/")
+	rest, rawQuery, _ := strings.Cut(stripScheme(target), "?")
+	parts := strings.Split(strings.Trim(rest, "/"), "/")
 	if len(parts) < 2 || parts[0] == "" || parts[1] == "" {
 		return nil, fmt.Errorf("telegram URL needs a bot token and chat id: tgram://bottoken/chatid")
+	}
+	query, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return nil, fmt.Errorf("invalid Telegram URL query parameters")
+	}
+	chatID, err := url.PathUnescape(parts[1])
+	if err != nil || strings.ContainsAny(chatID, " \t\r\n#") {
+		return nil, fmt.Errorf("invalid Telegram chat id; use a numeric chat id or @channelusername")
 	}
 	text := title
 	if body != "" {
 		text = title + "\n" + body
 	}
+	// Reserve one character for the truncation ellipsis.
+	payload := map[string]any{"chat_id": chatID, "text": truncateRunes(text, 4095)}
+	if thread := query.Get("message_thread_id"); thread != "" {
+		id, err := strconv.ParseInt(thread, 10, 64)
+		if err != nil || id <= 0 {
+			return nil, fmt.Errorf("Telegram message_thread_id must be a positive integer")
+		}
+		payload["message_thread_id"] = id
+	}
 	endpoint := fmt.Sprintf("https://api.telegram.org/bot%s/sendMessage", parts[0])
-	return jsonMessage("POST", endpoint, nil, map[string]any{"chat_id": parts[1], "text": text})
+	return jsonMessage("POST", endpoint, nil, payload)
 }
 
 // slack://[botname@]TokenA/TokenB/TokenC[/channel]

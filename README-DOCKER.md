@@ -1,4 +1,4 @@
-# PatchDeck 2.13.6 - Docker on AMD64 and ARM64
+# PatchDeck 2.13.7 - Docker on AMD64 and ARM64
 
 Use the same `docker-compose.yml` on AMD64 servers and 64-bit ARM64 Raspberry Pi.
 Docker builds the native image for the host, without a fixed `platform` setting.
@@ -18,7 +18,7 @@ Docker build stage and does not need to be installed on the host.
 
 ## Installation
 
-Clone `https://github.com/theaccountofteo997/patchdeck.git` and enter its directory,
+Clone `https://github.com/TheGITofTeo997/patchdeck.git` and enter its directory,
 or extract the Docker ZIP and enter `patchdeck-docker`.
 Use the same commands on AMD64 and ARM64:
 
@@ -84,8 +84,31 @@ and tags do not start image builds. Users build and verify locally.
 The Dockerfile uses BUILDPLATFORM, TARGETOS, and TARGETARCH to compile Go with CGO
 disabled, and sets executable permissions on the entrypoint for ZIP deployments.
 
-## Verification status
+## Build toolchain and security updates
 
-Configuration, references, and ZIP integrity have been checked statically.
-Docker builds, Go tests, and startup were not run in the preparation environment,
-where Docker and Go are unavailable. Run the checks above before operational use.
+The builder image is pinned to `golang:1.27.5-alpine`; `api/go.mod` also requires
+Go 1.27.5. This includes the standard-library fix for
+[CVE-2026-97050](https://pkg.go.dev/vuln/GO-2026-7038).
+To rebuild after updating the source and Dockerfile:
+
+```bash
+docker compose build --pull --no-cache
+docker compose up -d --no-build --pull never
+```
+
+Re-scan the newly built image, rather than a previous image with the same tag.
+
+## Verification status (2026-12-11)
+
+- Telegram and TOTP QR regression tests pass with Go 1.27.5 on Windows/AMD64.
+- Linux/AMD64 and Linux/ARM64 server binaries compile with CGO disabled; their
+  embedded build versions were checked and report Go 1.27.5.
+- Official `govulncheck` reports no vulnerabilities in the Linux/ARM64 binary.
+- The complete Go suite has one existing failure in
+  `TestVerifyHostKeyTOFUFirstTrustAndMismatchBlock` on this Windows environment:
+  audit events with equal timestamps are returned in an order the test does not
+  expect. The same failure was reproduced on the original upstream source;
+  the rest of the suite passes when that test is excluded.
+- The Docker ZIP was rebuilt from the current source and its CRC verified.
+- Docker is unavailable in the preparation environment. Container startup and
+  a container-image scanner have not been run; verify the rebuilt image on your host.

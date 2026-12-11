@@ -7,6 +7,7 @@
       <label for="apprise_url">Destination URL</label>
       <input id="apprise_url" name="apprise_url" value="{{.S.AppriseURL}}" placeholder="gotify://host/token" autocomplete="off">
       <span class="hint">gotify, ntfy, discord, telegram, slack, pushover, mailto&hellip;</span>
+      <span class="hint">Telegram: tgram://BOT_TOKEN/CHAT_ID. For a private chat, send /start to your bot first. Group IDs may be negative; keep the minus sign.</span>
     </div>
     <label class="checkrow"><input type="checkbox" name="updates_available" value="1"{{if .S.UpdatesAvailable}} checked{{end}}><span class="ctext"><b>Updates available</b></span></label>
     <label class="checkrow"><input type="checkbox" name="auto_apply_success" value="1"{{if .S.AutoApplySuccess}} checked{{end}}><span class="ctext"><b>Apply succeeded</b></span></label>
