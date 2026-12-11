@@ -1,5 +1,8 @@
 services:
   patchdeck:
+    # No fixed platform: Docker builds for the host (AMD64 or ARM64).
+    image: patchdeck:2.13.6-local
+    pull_policy: build
     build:
       context: .
       dockerfile: Dockerfile
@@ -8,18 +11,15 @@ services:
     ports:
       - "6070:6070"
     environment:
-      PUID: 1000                                         # default, set to match your host user
-      PGID: 1000                                         # default, set to match your host group
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Europe/Rome}
       PATCHDECK_PORT: 6070
-      PATCHDECK_MASTER_KEY: ${PATCHDECK_MASTER_KEY}
-      #TZ: America/Los_Angeles                          # optional — timezone for scheduled jobs (IANA name); default UTC
-      #PATCHDECK_DB_PATH: /data/patchdeck.db            # default, optional
-      #PATCHDECK_SSH_TIMEOUT_SECONDS: 20                 # default, optional
-      #REGISTRATION_ENABLED: true                        # default, optional
-      #PATCHDECK_APPRISE_TIMEOUT_SECONDS: 10             # default, optional — notification delivery timeout
-      #PATCHDECK_APPRISE_URL: gotifys://gotify.example.com/TOKEN   # optional — default notification destination
-      #PATCHDECK_TLS: true                              # default, set false if behind a reverse proxy
-      #PATCHDECK_TLS_CERT: /data/tls/cert.pem           # default, optional — path to custom TLS certificate
-      #PATCHDECK_TLS_KEY: /data/tls/key.pem             # default, optional — path to custom TLS key
+      PATCHDECK_MASTER_KEY: ${PATCHDECK_MASTER_KEY:?Impostare PATCHDECK_MASTER_KEY nel file .env}
+      PATCHDECK_TLS: ${PATCHDECK_TLS:-true}
+      # Optional overrides (see README.md):
+      # PATCHDECK_SSH_TIMEOUT_SECONDS: 20
+      # PATCHDECK_EXEC_TIMEOUT_SECONDS: 600
+      # PATCHDECK_APPRISE_URL: ntfys://ntfy.example.com/patchdeck
     volumes:
       - ./data:/data
