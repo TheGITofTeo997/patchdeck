@@ -1,0 +1,27 @@
+# Merge this service group into Homepage's services.yaml.
+# Replace the internal URL with the address reachable from the Homepage container.
+# Set HOMEPAGE_VAR_PATCHDECK_TOKEN in Homepage; do not put a real token here.
+- Homelab:
+    - PatchDeck:
+        href: https://patchdeck.internal.example
+        description: Saved fleet patch status
+        widget:
+          type: customapi
+          url: https://patchdeck.internal.example/api/homepage
+          method: GET
+          refreshInterval: 60000
+          headers:
+            X-Patchdeck-Token: "{{HOMEPAGE_VAR_PATCHDECK_TOKEN}}"
+          mappings:
+            - field: hosts_total
+              label: Hosts
+              format: number
+            - field: hosts_needing_patches
+              label: To patch
+              format: number
+            - field: hosts_needing_reboot
+              label: Reboot
+              format: number
+            - field: hosts_needing_review
+              label: Review
+              format: number

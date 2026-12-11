@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/hex"
 	"errors"
 	"os"
 	"strconv"
@@ -9,6 +10,8 @@ import (
 )
 
 type Config struct {
+	// HomepageToken enables only the read-only fleet aggregate endpoint.
+	HomepageToken       string
 	AppVersion          string
 	Port                int
 	DatabasePath        string
@@ -87,7 +90,8 @@ func Load() (Config, error) {
 		}
 	}
 	cfg := Config{
-		AppVersion:          envOr("PATCHDECK_VERSION", "2.13.8"),
+		HomepageToken:       os.Getenv("PATCHDECK_HOMEPAGE_TOKEN"),
+		AppVersion:          envOr("PATCHDECK_VERSION", "2.13.9"),
 		Port:                port,
 		DatabasePath:        envOr("PATCHDECK_DB_PATH", "/data/patchdeck.db"),
 		MasterKey:           os.Getenv("PATCHDECK_MASTER_KEY"),
@@ -104,6 +108,14 @@ func Load() (Config, error) {
 	}
 	if len(cfg.MasterKey) < 32 {
 		return Config{}, errors.New("PATCHDECK_MASTER_KEY must be set to 32+ characters")
+	}
+	if cfg.HomepageToken != "" {
+		if !strings.HasPrefix(cfg.HomepageToken, "pdh_") || len(cfg.HomepageToken) != 68 {
+			return Config{}, errors.New("PATCHDECK_HOMEPAGE_TOKEN must be pdh_ followed by 64 random hex characters")
+		}
+		if _, err := hex.DecodeString(cfg.HomepageToken[4:]); err != nil {
+			return Config{}, errors.New("PATCHDECK_HOMEPAGE_TOKEN must be pdh_ followed by 64 random hex characters")
+		}
 	}
 	return cfg, nil
 }

@@ -165,6 +165,7 @@ func main() {
 	_ = db.DeleteExpiredSessions(database)
 
 	r := chi.NewRouter()
+	a.registerHomepageRoutes(r)
 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "name": "patchdeck", "version": cfg.AppVersion})

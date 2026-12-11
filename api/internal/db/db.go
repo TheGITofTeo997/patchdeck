@@ -108,6 +108,10 @@ func Migrate(db *sql.DB) error {
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS activity_log (id INTEGER PRIMARY KEY AUTOINCREMENT, host_id TEXT, host_name TEXT, event_type TEXT NOT NULL, summary TEXT, created_at DATETIME NOT NULL)`); err != nil {
 		return err
 	}
+	// Read-only Homepage polling looks up only the newest retained scan event per host.
+	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS idx_activity_scan_latest ON activity_log(host_id, id DESC) WHERE event_type IN ('scan_ok','scan_fail')`); err != nil {
+		return err
+	}
 	// sysinfo columns on scans
 	for _, col := range []string{"os_name", "os_version", "uptime", "kernel"} {
 		if err := ensureTableColumn(db, "scans", col, "TEXT NOT NULL DEFAULT ''"); err != nil {

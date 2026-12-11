@@ -17,6 +17,8 @@ services:
       PATCHDECK_PORT: 6070
       PATCHDECK_MASTER_KEY: ${PATCHDECK_MASTER_KEY:?Set PATCHDECK_MASTER_KEY in the .env file}
       PATCHDECK_TLS: ${PATCHDECK_TLS:-true}
+      # Empty by default: enables only GET /api/homepage when explicitly configured.
+      PATCHDECK_HOMEPAGE_TOKEN: ${PATCHDECK_HOMEPAGE_TOKEN:-}
       # Optional overrides (see README.md):
       # PATCHDECK_SSH_TIMEOUT_SECONDS: 20
       # PATCHDECK_EXEC_TIMEOUT_SECONDS: 600

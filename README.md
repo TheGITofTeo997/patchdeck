@@ -98,7 +98,7 @@ git clone https://github.com/TheGITofTeo997/patchdeck.git
 cd patchdeck
 ```
 
-Alternatively, download [`releases/patchdeck-2.13.8-docker.zip`](releases/patchdeck-2.13.8-docker.zip),
+Alternatively, download [`releases/patchdeck-2.13.9-docker.zip`](releases/patchdeck-2.13.9-docker.zip),
 extract it, and enter the `patchdeck-docker` directory. The ZIP contains the full
 Docker build context, not a prebuilt image. The remaining steps are identical.
 Only the latest Docker source ZIP is kept in `releases/`; older ZIPs remain
@@ -158,6 +158,18 @@ commands, collect credentials, or read values from the form. Enter the private k
 optional passphrase, and the dedicated account's sudo password only in the existing
 host fields. The standard sudo group grants full root privileges; the guide does
 not configure passwordless sudo or require saving the root password.
+
+## Homepage widget
+
+Use the built-in opt-in, read-only aggregate endpoint with Homepage's `customapi`
+service widget. The default card shows registered hosts, hosts needing patches,
+hosts needing reboot, and hosts needing review. Polling reads saved data only;
+it never connects to managed hosts or starts scans or jobs.
+
+See the [setup guide](docs/integrations/homepage.md) and the copyable
+[services.yaml example](deploy/homepage/services.yaml). A dedicated high-entropy
+`PATCHDECK_HOMEPAGE_TOKEN` enables this route only; it is disabled by default.
+Keep it private and use Homepage's environment or file-secret substitution.
 
 ## Configuration
 
