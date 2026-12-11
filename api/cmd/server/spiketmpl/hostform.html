@@ -22,6 +22,8 @@
     <h1 class="formhead">{{if eq .Mode "edit"}}Edit host{{else}}Add a host{{end}}</h1>
     <p class="formsub">Patchdeck connects over SSH &mdash; agentless. Credentials are encrypted at rest.</p>
 
+    {{if eq .Mode "new"}}{{template "sshuserguide"}}{{end}}
+
     {{if .Err}}<div class="formerr" style="margin-bottom:14px">{{.Err}}</div>{{end}}
 
     <form class="form" hx-post="{{if eq .Mode "edit"}}/hosts/{{.ID}}/edit{{else}}/hosts{{end}}" hx-target="body" hx-swap="outerHTML">

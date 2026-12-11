@@ -1,4 +1,4 @@
-# PatchDeck 2.13.7 - Docker on AMD64 and ARM64
+# PatchDeck 2.13.8 - Docker on AMD64 and ARM64
 
 Use the same `docker-compose.yml` on AMD64 servers and 64-bit ARM64 Raspberry Pi.
 Docker builds the native image for the host, without a fixed `platform` setting.
@@ -98,9 +98,17 @@ docker compose up -d --no-build --pull never
 
 Re-scan the newly built image, rather than a previous image with the same tag.
 
+## Add host SSH user guide
+
+PatchDeck 2.13.8 adds **Set up a PatchDeck SSH user** directly to the **Add host**
+screen. Expand the guide while filling out the existing form. It offers static
+copyable commands, specifies where to run each command, and explains per-host
+SSH keys and password-required sudo. It does not execute commands or collect secrets.
+
 ## Verification status (2026-12-11)
 
-- Telegram and TOTP QR regression tests pass with Go 1.27.5 on Windows/AMD64.
+- Add host tutorial/form, credential non-disclosure, Telegram, and TOTP QR
+  regression tests pass with Go 1.27.5 on Windows/AMD64.
 - Linux/AMD64 and Linux/ARM64 server binaries compile with CGO disabled; their
   embedded build versions were checked and report Go 1.27.5.
 - Official `govulncheck` reports no vulnerabilities in the Linux/ARM64 binary.

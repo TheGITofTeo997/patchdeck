@@ -1,0 +1,131 @@
+{{define "sshuserguide"}}
+<details id="ssh-user-setup" class="sshguide">
+  <summary>Set up a PatchDeck SSH user</summary>
+  <div class="sshguide-body">
+    <p>Prepare a dedicated <code>patchdeck</code> account on each Debian, Ubuntu, or Proxmox host. This guide is informational: it does not run commands, read the form, or collect credentials. Copy a snippet, replace its uppercase placeholders, and run it only in the location shown.</p>
+    <p><strong>Keep an existing administrator SSH session open throughout setup.</strong> The account uses its own password for sudo and a separate SSH key for login. Full sudo access can become root; a dedicated account makes access easier to identify and revoke.</p>
+
+    <details class="sshguide-step">
+      <summary>1. Create or check the account — on the target host</summary>
+      <div class="sshguide-step-body">
+        <p>Run as your existing administrator. Check whether the account already exists:</p>
+        <pre><code id="sshguide-check-user">getent passwd patchdeck</code></pre>
+        <button type="button" class="btn ghost" onclick="pdCopy('sshguide-check-user',this)">Copy command</button>
+        <p>If there is no entry, create the account. If it already exists, <strong>do not recreate it</strong>; check its home directory and shell before proceeding.</p>
+        <pre><code id="sshguide-create-user">sudo useradd -m -d /home/patchdeck -U -s /bin/bash patchdeck</code></pre>
+        <button type="button" class="btn ghost" onclick="pdCopy('sshguide-create-user',this)">Copy command</button>
+        <ul>
+          <li><code>-m</code> creates the home directory.</li>
+          <li><code>-d /home/patchdeck</code> sets its location.</li>
+          <li><code>-U</code> creates the matching primary group.</li>
+          <li><code>-s /bin/bash</code> allows the remote commands PatchDeck needs.</li>
+        </ul>
+        <p>Set a password dedicated to this account, different on each host. Enter it only at the terminal prompt, never in a command. Then add the account to the standard sudo group:</p>
+        <pre><code id="sshguide-enable-sudo">sudo passwd patchdeck
+sudo usermod -aG sudo patchdeck
+id patchdeck</code></pre>
+        <button type="button" class="btn ghost" onclick="pdCopy('sshguide-enable-sudo',this)">Copy commands</button>
+        <p>The standard <code>sudo</code> group on these systems grants full root privileges after authentication. Do not configure <code>NOPASSWD</code> or reuse the root account. If sudo or its standard group policy is missing, have an administrator configure it before continuing.</p>
+      </div>
+    </details>
+
+    <details class="sshguide-step">
+      <summary>2. Generate a separate SSH key — on your PC</summary>
+      <div class="sshguide-step-body">
+        <p>Replace <code>HOST_LABEL</code> with a unique label for this host. Choose a new filename; do not overwrite an existing key. OpenSSH prompts for an optional passphrase. PatchDeck supports passphrase-protected keys through the existing <strong>Key passphrase</strong> field.</p>
+        <p><strong>Windows PowerShell, on your PC:</strong></p>
+        <pre><code id="sshguide-key-windows">New-Item -ItemType Directory -Force "$env:USERPROFILE\.ssh" | Out-Null
+ssh-keygen -t ed25519 -a 100 -f "$env:USERPROFILE\.ssh\patchdeck_HOST_LABEL" -C "patchdeck@HOST_LABEL"
+Get-Content "$env:USERPROFILE\.ssh\patchdeck_HOST_LABEL.pub"</code></pre>
+        <button type="button" class="btn ghost" onclick="pdCopy('sshguide-key-windows',this)">Copy PowerShell commands</button>
+        <p><strong>Linux or macOS shell, on your PC:</strong></p>
+        <pre><code id="sshguide-key-posix">mkdir -p "$HOME/.ssh"
+chmod 700 "$HOME/.ssh"
+ssh-keygen -t ed25519 -a 100 -f "$HOME/.ssh/patchdeck_HOST_LABEL" -C "patchdeck@HOST_LABEL"
+cat "$HOME/.ssh/patchdeck_HOST_LABEL.pub"</code></pre>
+        <button type="button" class="btn ghost" onclick="pdCopy('sshguide-key-posix',this)">Copy shell commands</button>
+        <p>The file without <code>.pub</code> is the <strong>private key</strong>: keep it private and paste it only into the existing host form's <strong>Private key (PEM)</strong> field. The <code>.pub</code> file is the <strong>public key</strong>: only this goes on the target host. These snippets display the public key only.</p>
+      </div>
+    </details>
+
+    <details class="sshguide-step">
+      <summary>3. Authorize the public key — on the target host</summary>
+      <div class="sshguide-step-body">
+        <p>In your administrator session, replace <code>PUBLIC_KEY_LINE</code> with the complete single line from the <code>.pub</code> file. Do not paste the private key. These commands append without replacing existing authorized keys.</p>
+        <p>For an existing account with a different home directory or primary group, use the values checked in step 1 instead of the paths and group below.</p>
+        <pre><code id="sshguide-authorize">sudo install -d -m 700 -o patchdeck -g patchdeck /home/patchdeck/.ssh
+printf '%s\n' 'PUBLIC_KEY_LINE' | sudo tee -a /home/patchdeck/.ssh/authorized_keys &gt;/dev/null
+sudo chown patchdeck:patchdeck /home/patchdeck/.ssh/authorized_keys
+sudo chmod 600 /home/patchdeck/.ssh/authorized_keys</code></pre>
+        <button type="button" class="btn ghost" onclick="pdCopy('sshguide-authorize',this)">Copy commands</button>
+        <p>This user key authorizes login. The server's <strong>SSH host key</strong> is a different key: verify its fingerprint independently before trusting the host in your SSH client or PatchDeck.</p>
+      </div>
+    </details>
+
+    <details class="sshguide-step">
+      <summary>4. Only if the host uses Defaults rootpw — on the target host</summary>
+      <div class="sshguide-step-body">
+        <p>Standard sudo asks for the invoking user's password. As your existing administrator, inspect the <strong>Matching Defaults</strong> and privileges for this account:</p>
+        <pre><code id="sshguide-inspect-policy">sudo -l -U patchdeck</code></pre>
+        <button type="button" class="btn ghost" onclick="pdCopy('sshguide-inspect-policy',this)">Copy command</button>
+        <p><strong>Skip this exception unless the host already sets <code>Defaults rootpw</code>.</strong> To keep that policy for everyone else while making this account use its own password, edit the account-specific defaults with:</p>
+        <pre><code id="sshguide-edit-policy">sudo visudo -f /etc/sudoers.d/patchdeck</code></pre>
+        <button type="button" class="btn ghost" onclick="pdCopy('sshguide-edit-policy',this)">Copy command</button>
+        <p>Add or merge this line in that file; do not replace unrelated existing entries:</p>
+        <pre><code id="sshguide-rootpw-exception">Defaults:patchdeck !rootpw, timestamp_timeout=0</code></pre>
+        <button type="button" class="btn ghost" onclick="pdCopy('sshguide-rootpw-exception',this)">Copy defaults line</button>
+        <p>Then run <code>sudo visudo -c</code> and check the matching defaults again. Keep the existing root-password rule for other users. Since <code>patchdeck</code> is already in the sudo group, do not add another privilege rule. Its password remains separate from the administrator's password. Do not save the root password in PatchDeck. Other custom defaults such as <code>targetpw</code> or <code>runaspw</code> need administrator review.</p>
+      </div>
+    </details>
+
+    <details class="sshguide-step">
+      <summary>5. Require key-only SSH for this account — on the target host</summary>
+      <div class="sshguide-step-body">
+        <p>If this account is not already restricted to public-key login, edit <code>/etc/ssh/sshd_config</code> as administrator. Append this block <strong>at the end</strong>, or merge these directives into an existing matching block without duplicating it. Do not change global SSH authentication settings.</p>
+        <pre><code id="sshguide-sshd">Match User patchdeck
+    AuthenticationMethods publickey
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    DisableForwarding yes</code></pre>
+        <button type="button" class="btn ghost" onclick="pdCopy('sshguide-sshd',this)">Copy SSH configuration</button>
+        <p>This keeps the account password for sudo while requiring a key for SSH login. Check existing <code>AllowUsers</code>, <code>AllowGroups</code>, and other matching rules too. Validate before reloading the Debian/Ubuntu/Proxmox SSH service:</p>
+        <pre><code id="sshguide-reload">sudo /usr/sbin/sshd -t &amp;&amp; sudo systemctl reload ssh</code></pre>
+        <button type="button" class="btn ghost" onclick="pdCopy('sshguide-reload',this)">Copy command</button>
+        <p><strong>Keep your administrator session open until the separate key-based login and sudo tests below succeed.</strong> If validation fails, fix the configuration before reloading.</p>
+      </div>
+    </details>
+
+    <details class="sshguide-step">
+      <summary>6. Test access, then complete this form</summary>
+      <div class="sshguide-step-body">
+        <p>From a <strong>new terminal on your PC</strong>, replace <code>HOST_LABEL</code>, <code>HOST_ADDRESS</code>, and <code>SSH_PORT</code>. Verify the server's host-key fingerprint using a trusted source; do not disable host-key checking.</p>
+        <p><strong>Windows PowerShell:</strong></p>
+        <pre><code id="sshguide-test-windows">ssh -o IdentitiesOnly=yes -i "$env:USERPROFILE\.ssh\patchdeck_HOST_LABEL" -p SSH_PORT patchdeck@HOST_ADDRESS</code></pre>
+        <button type="button" class="btn ghost" onclick="pdCopy('sshguide-test-windows',this)">Copy PowerShell command</button>
+        <p><strong>Linux or macOS shell:</strong></p>
+        <pre><code id="sshguide-test-posix">ssh -o IdentitiesOnly=yes -i "$HOME/.ssh/patchdeck_HOST_LABEL" -p SSH_PORT patchdeck@HOST_ADDRESS</code></pre>
+        <button type="button" class="btn ghost" onclick="pdCopy('sshguide-test-posix',this)">Copy shell command</button>
+        <p>Inside that <strong>new SSH session as patchdeck</strong>, run these commands individually:</p>
+        <pre><code id="sshguide-test-sudo">whoami
+sudo -k -n /usr/bin/id -u
+sudo /usr/bin/id -u</code></pre>
+        <button type="button" class="btn ghost" onclick="pdCopy('sshguide-test-sudo',this)">Copy test commands</button>
+        <p><code>whoami</code> must show <code>patchdeck</code>. The non-interactive sudo test <strong>must fail</strong> because a password is required. The final command must ask for the <strong>patchdeck account's password</strong> and return <code>0</code>. If it does not, review the sudo policy before continuing.</p>
+        <p>Return to the host form below and set:</p>
+        <ul>
+          <li><strong>Address / SSH port:</strong> the host and port reachable from PatchDeck.</li>
+          <li><strong>SSH user:</strong> <code>patchdeck</code>.</li>
+          <li><strong>Authentication:</strong> <code>SSH private key (paste)</code>.</li>
+          <li><strong>Private key (PEM):</strong> the complete private key from the file without <code>.pub</code>.</li>
+          <li><strong>Key passphrase:</strong> its passphrase, if you set one.</li>
+          <li><strong>Sudo / root password:</strong> this host's <strong>patchdeck password</strong>, not the root password.</li>
+        </ul>
+        <p>Add the host, verify and approve its host-key fingerprint, and run <strong>Scan</strong> first. Review the result before a manual <strong>Apply</strong>. The existing form stores credentials encrypted at rest; a compromised PatchDeck server can still use them.</p>
+        <p><strong>Optional source-IP restriction:</strong> after a real connection from PatchDeck, use the target host's SSH logs to confirm the stable source IP it sees. This may differ from your PC, container, VPN, or bastion address. Only then add <code>from="SOURCE_IP"</code> before the public key in <code>authorized_keys</code>, retaining its other options. Do not base this restriction on the PC test alone.</p>
+        <pre><code id="sshguide-source-ip">from="SOURCE_IP" ssh-ed25519 PUBLIC_KEY_BASE64 patchdeck@HOST_LABEL</code></pre>
+        <button type="button" class="btn ghost" onclick="pdCopy('sshguide-source-ip',this)">Copy optional key pattern</button>
+      </div>
+    </details>
+  </div>
+</details>
+{{end}}
