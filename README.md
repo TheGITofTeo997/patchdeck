@@ -101,6 +101,8 @@ cd patchdeck
 Alternatively, download [`releases/patchdeck-2.13.7-docker.zip`](releases/patchdeck-2.13.7-docker.zip),
 extract it, and enter the `patchdeck-docker` directory. The ZIP contains the full
 Docker build context, not a prebuilt image. The remaining steps are identical.
+Only the latest Docker source ZIP is kept in `releases/`; older ZIPs remain
+available in Git history.
 
 ### 2. Create your configuration
 
