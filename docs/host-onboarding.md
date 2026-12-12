@@ -63,6 +63,23 @@ Review existing groups, extra authorized keys, custom SSH rules or privilege
 conflicts reported by the installer before continuing. The Restricted worker
 uses the current SSH listener, a fixed command dispatcher, and two systemd units.
 
+## Cancel Pending Setup
+
+In host details, expand **Cancel Restricted setup**. This changes PatchDeck
+only: it never runs commands on the host. If you installed the policy, follow
+**Remove host onboarding** below first and confirm restoration succeeded.
+If you only ran a dry run, no uninstall is needed.
+
+- **Existing host:** verify the original login works before confirming. Cancelling
+  drops only the staged credentials and restores Standard mode. Previous credentials,
+  settings and history remain; scheduled operations can resume immediately.
+- **New host:** **Discard pending host** removes the new entry and its credentials.
+  Remove direct schedule references first. Entries with scan history cannot be
+  discarded this way.
+
+The action is available without the installer download, but only while setup
+is pending. It cannot downgrade a verified Restricted host.
+
 ## Remove host onboarding
 
 Use the same verified installer version as the original installation. Review the

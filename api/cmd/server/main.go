@@ -31,7 +31,6 @@ import (
 	"patchdeck/api/internal/notify"
 	"patchdeck/api/internal/ratelimit"
 	"patchdeck/api/internal/rbac"
-	"patchdeck/api/internal/restartpolicy"
 	"patchdeck/api/internal/restricted"
 	"patchdeck/api/internal/scheduler"
 	"patchdeck/api/internal/sshx"
@@ -164,7 +163,7 @@ func main() {
 		if !d.Notable() { // e.g. only "Apply" on hosts that had nothing to apply
 			return
 		}
-		if err := a.notifier.SendDigest(a.currentAppriseURL(), d); err != nil {
+		if err := a.notifier.SendFleetDigest(a.db, a.currentAppriseURL(), d); err != nil {
 			log.Printf("notifications: digest send failed: %v", err)
 		}
 	})
@@ -297,6 +296,7 @@ func main() {
 		nr.Get("/hosts/{id}/restricted-declaration.json", a.downloadRestrictedDeclaration)
 		nr.Post("/hosts/{id}/restricted/begin", a.nextBeginRestrictedSetup)
 		nr.Post("/hosts/{id}/restricted/verify", a.nextVerifyRestrictedSetup)
+		nr.Post("/hosts/{id}/restricted/abort", a.nextAbortRestrictedSetup)
 		nr.Get("/hosts/{id}/edit", a.nextHostEdit)
 		nr.Post("/hosts/{id}/edit", a.nextHostUpdate)
 		nr.Get("/hosts/{id}/delete-confirm", a.nextHostDeleteConfirm)
@@ -1471,7 +1471,10 @@ func (a *app) notifyHost(r *tasks.Run, hostID, eventKey, legacyBody string, add 
 	}
 	s, err := db.GetNotificationSettings(a.db)
 	if err == nil && s.Delivery != models.DeliveryPerHost {
-		if r != nil {
+		// Group successive individual Telegram scan clicks just like API scans.
+		// Multi-host tasks still flush exactly once on completion.
+		singleScan := r != nil && r.Hosts == 1 && r.Kind == tasks.KindScan && a.coalescer != nil && notify.IsTelegram(a.currentAppriseURL())
+		if r != nil && !singleScan {
 			a.addTaskDigest(r.TaskID, add)
 			return
 		}
@@ -1509,14 +1512,17 @@ func (a *app) notifyApplied(r *tasks.Run, host models.Host, res models.ApplyResu
 // this scan's UpsertScanResult; every scan path (GUI stream + JSON API) routes through here.
 func (a *app) notifyIfNewUpdates(r *tasks.Run, host models.Host, prevPkgs []models.PackageInfo, res models.ScanResult) {
 	curr := res.Packages
-	if len(curr) == 0 || !models.HasNewUpdates(prevPkgs, curr) {
+	isNew := models.HasNewUpdates(prevPkgs, curr)
+	// Keep known packages in the Telegram batch too. They never trigger a
+	// notification by themselves, or a legacy per-host message.
+	legacy := ""
+	if isNew {
+		legacy = fmt.Sprintf("Patchdeck: updates available on %s (%d packages)", host.Name, len(curr))
+	} else if !notify.IsTelegram(a.currentAppriseURL()) {
 		return
 	}
-	a.notifyHost(r, host.ID, "updates_available", fmt.Sprintf("Patchdeck: updates available on %s (%d packages)", host.Name, len(curr)), func(d *notify.Digest) {
-		d.Pending = append(d.Pending, notify.PendingHost{
-			Name: host.Name, Packages: len(curr), Security: models.SecurityCount(curr),
-			New: true, Reboot: res.NeedsReboot, Restarts: restartpolicy.CountLive(res.NeedsRestart),
-		})
+	a.notifyHost(r, host.ID, "updates_available", legacy, func(d *notify.Digest) {
+		d.RecordScan(host, res, isNew)
 	})
 }
 

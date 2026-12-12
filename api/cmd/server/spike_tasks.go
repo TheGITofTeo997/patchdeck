@@ -81,7 +81,7 @@ func (a *app) sendTaskDigest(taskID string, hosts int) {
 	if d == nil || !d.Notable() {
 		return
 	}
-	if err := a.notifier.SendDigest(a.currentAppriseURL(), *d); err != nil {
+	if err := a.notifier.SendFleetDigest(a.db, a.currentAppriseURL(), *d); err != nil {
 		log.Printf("notifications: task digest send failed: %v", err)
 	}
 }

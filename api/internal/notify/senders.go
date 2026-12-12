@@ -139,7 +139,7 @@ func buildTelegram(target, title, body string) (*httpMessage, error) {
 		text = title + "\n" + body
 	}
 	// Reserve one character for the truncation ellipsis.
-	payload := map[string]any{"chat_id": chatID, "text": truncateRunes(text, 4095)}
+	payload := map[string]any{"chat_id": chatID, "text": truncateRunes(text, 4095), "link_preview_options": map[string]bool{"is_disabled": true}}
 	if thread := query.Get("message_thread_id"); thread != "" {
 		id, err := strconv.ParseInt(thread, 10, 64)
 		if err != nil || id <= 0 {

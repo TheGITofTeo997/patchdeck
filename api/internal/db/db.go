@@ -445,6 +445,11 @@ func DeleteHost(db *sql.DB, id string) error {
 	if n == 0 {
 		return sql.ErrNoRows
 	}
+	return finishHostDeletion(tx, id)
+}
+
+// finishHostDeletion cleans up references and commits after a guarded host delete.
+func finishHostDeletion(tx *sql.Tx, id string) error {
 	if _, err := tx.Exec(`DELETE FROM scans WHERE host_id=?`, id); err != nil {
 		return err
 	}

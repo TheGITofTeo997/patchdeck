@@ -44,6 +44,25 @@
     <button class="btn primary" hx-post="/hosts/{{.V.ID}}/restricted/verify" hx-target="#restricted-setup-result">Verify connection</button>
     <div id="restricted-setup-result" role="status" aria-live="polite"></div>
     {{end}}
+    {{with .RestrictedAbort}}
+    <details class="source-ip">
+      <summary>Cancel Restricted setup</summary>
+      <p>This only changes PatchDeck. It does not undo changes on the host. If installed, use the same verified installer on the host first:</p>
+      <pre class="mono setup-command">sudo sh patchdeck-installer.sh uninstall-restricted --dry-run</pre>
+      <p>Review the plan, then replace <code>--dry-run</code> with <code>--confirm</code>. Stop if restoration fails. Add <code>--restore-sudo</code> only if the installer asks and you want to restore the previous broad sudo membership.</p>
+      {{if .Conversion}}
+      <p>Check that the original login works. Standard operations and schedules can resume immediately with the previous credentials. The staged key will be discarded.</p>
+      {{else}}
+      <p>This will permanently remove this new pending host and its saved credentials from PatchDeck.</p>
+      {{end}}
+      <form class="form" method="post" action="/hosts/{{$.V.ID}}/restricted/abort" hx-post="/hosts/{{$.V.ID}}/restricted/abort" hx-target="#abort-result">
+        <input type="hidden" name="abort_token" value="{{.Token}}">
+        <label class="checkrow"><input type="checkbox" required name="confirm_abort" value="{{if .Conversion}}restore{{else}}discard{{end}}"><span class="ctext">I never installed the policy or have restored the host. {{if .Conversion}}Resume Standard mode.{{else}}Discard this pending host.{{end}}</span></label>
+        <button type="submit" class="btn danger">{{if .Conversion}}Cancel and return to Standard{{else}}Discard pending host{{end}}</button>
+        <div id="abort-result" role="status" aria-live="polite"></div>
+      </form>
+    </details>
+    {{end}}
     {{else if .V.Unverified}}
     <div class="c-actions" style="margin-top:14px"><span class="pill warn">{{template "i-shield"}} Awaiting host-key approval</span></div>
     {{else}}

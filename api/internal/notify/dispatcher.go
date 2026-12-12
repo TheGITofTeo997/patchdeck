@@ -79,6 +79,8 @@ func (d *Dispatcher) Send(target, body string) error {
 func (d *Dispatcher) SendDigest(target string, dg Digest) error {
 	title := dg.Title()
 	switch SchemeOf(strings.TrimSpace(target)) {
+	case "telegram", "tgram":
+		return d.sendTelegramDigest(strings.TrimSpace(target), dg)
 	case "gotify", "gotifys":
 		title = dg.Summary()
 	}

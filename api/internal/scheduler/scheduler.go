@@ -15,7 +15,6 @@ import (
 	"patchdeck/api/internal/db"
 	"patchdeck/api/internal/models"
 	"patchdeck/api/internal/notify"
-	"patchdeck/api/internal/restartpolicy"
 	"patchdeck/api/internal/sshx"
 )
 
@@ -238,7 +237,7 @@ func (e *Engine) sendDigest(n *runNotes) {
 	if !n.always && !n.digest.Notable() {
 		return
 	}
-	if err := e.notifier.SendDigest(e.target(), n.digest); err != nil {
+	if err := e.notifier.SendFleetDigest(e.db, e.target(), n.digest); err != nil {
 		log.Printf("scheduler: digest notification failed: %v", err)
 	}
 }
@@ -573,10 +572,7 @@ func (e *Engine) notePending(n *runNotes, host models.Host, prev []models.Packag
 		legacy = fmt.Sprintf("Patchdeck: updates available on %s (%d packages)", host.Name, len(res.Packages))
 	}
 	e.note(n, host.ID, "updates_available", legacy, func(d *notify.Digest) {
-		d.Pending = append(d.Pending, notify.PendingHost{
-			Name: host.Name, Packages: len(res.Packages), Security: models.SecurityCount(res.Packages),
-			New: isNew, Reboot: res.NeedsReboot, Restarts: restartpolicy.CountLive(res.NeedsRestart),
-		})
+		d.RecordScan(host, res, isNew)
 	})
 }
 

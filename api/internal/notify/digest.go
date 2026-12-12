@@ -12,6 +12,7 @@ import (
 // so they go out as ONE message instead of a push per host. Callers add only the events
 // the operator's notification toggles allow; the digest just formats what it is given.
 type Digest struct {
+	current  map[string]bool // up-to-date host IDs within a manual scan burst
 	Pending  []PendingHost
 	Applied  []AppliedHost
 	Failed   []FailedHost
@@ -24,12 +25,15 @@ type Digest struct {
 
 // PendingHost is a host a scan found with updates waiting.
 type PendingHost struct {
-	Name     string
-	Packages int
-	Security int
-	New      bool // updates that weren't there at the host's previous scan
-	Reboot   bool
-	Restarts int // services flagged for a restart
+	HostID       string
+	PackageNames []string
+	SnapshotAt   time.Time
+	Name         string
+	Packages     int
+	Security     int
+	New          bool // updates that weren't there at the host's previous scan
+	Reboot       bool
+	Restarts     int // services flagged for a restart
 }
 
 // AppliedHost is a host whose updates were applied.
