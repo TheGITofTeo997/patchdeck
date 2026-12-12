@@ -34,7 +34,7 @@ func GetHomepageSummary(ctx context.Context, conn *sql.DB, now time.Time, maxAge
 		CASE WHEN json_valid(s.reboot_services_json) THEN
 			CASE WHEN json_type(s.reboot_services_json) IN ('array','null') THEN json_array_length(s.reboot_services_json) END END,
 		CASE WHEN s.host_id IS NULL THEN 0 ELSE instr(s.raw_output, '__APT_UPDATE_FAILED__') END,
-		a.event_type, a.created_at
+		a.event_type, a.created_at, h.setup_mode NOT IN ('','standard','restricted')
 		FROM hosts h
 		LEFT JOIN scans s ON s.host_id=h.id
 		LEFT JOIN activity_log a ON a.id=(SELECT id FROM activity_log
@@ -47,11 +47,12 @@ func GetHomepageSummary(ctx context.Context, conn *sql.DB, now time.Time, maxAge
 		var snapshotAt, eventAt sql.NullTime
 		var reboot, packages, rebootServices, aptFailed sql.NullInt64
 		var event sql.NullString
-		if err := rows.Scan(&snapshotAt, &reboot, &packages, &rebootServices, &aptFailed, &event, &eventAt); err != nil {
+		var setupPending bool
+		if err := rows.Scan(&snapshotAt, &reboot, &packages, &rebootServices, &aptFailed, &event, &eventAt, &setupPending); err != nil {
 			return HomepageSummary{}, err
 		}
 		out.HostsTotal++
-		if !snapshotAt.Valid || snapshotAt.Time.IsZero() {
+		if setupPending || !snapshotAt.Valid || snapshotAt.Time.IsZero() {
 			out.HostsNeedingReview++
 			continue
 		}

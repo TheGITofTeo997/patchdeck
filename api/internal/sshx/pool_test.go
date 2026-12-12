@@ -23,14 +23,15 @@ import (
 // fakeSSH is a real SSH server in-process: it accepts only the listed public keys, counts
 // connections, records every exec'd command with its stdin, and answers via handler.
 type fakeSSH struct {
-	addr    string
-	conns   atomic.Int32
-	mu      sync.Mutex
-	cmds    []string
-	stdins  []string
-	allowed map[string]bool // authorized key fingerprints
-	handler func(cmd, stdin string) (string, uint32)
-	live    []*ssh.ServerConn
+	hostFingerprint string
+	addr            string
+	conns           atomic.Int32
+	mu              sync.Mutex
+	cmds            []string
+	stdins          []string
+	allowed         map[string]bool // authorized key fingerprints
+	handler         func(cmd, stdin string) (string, uint32)
+	live            []*ssh.ServerConn
 }
 
 func newFakeSSH(t *testing.T, allowed ...ssh.Signer) *fakeSSH {
@@ -51,6 +52,7 @@ func newFakeSSH(t *testing.T, allowed ...ssh.Signer) *fakeSSH {
 		return nil, io.EOF
 	}}
 	cfg.AddHostKey(hostSigner)
+	f.hostFingerprint = ssh.FingerprintSHA256(hostSigner.PublicKey())
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

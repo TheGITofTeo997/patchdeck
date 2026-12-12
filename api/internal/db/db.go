@@ -27,6 +27,9 @@ func Migrate(db *sql.DB) error {
 		`CREATE TABLE IF NOT EXISTS hosts (id TEXT PRIMARY KEY, name TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL, ssh_user TEXT NOT NULL, auth_type TEXT NOT NULL, secret_cipher TEXT NOT NULL, checks_enabled INTEGER NOT NULL DEFAULT 1, auto_update_policy TEXT NOT NULL DEFAULT 'manual', host_key_required INTEGER NOT NULL DEFAULT 1, host_key_trust_mode TEXT NOT NULL DEFAULT 'tofu', host_key_pinned_fingerprint TEXT NOT NULL DEFAULT '', host_key_trusted_fingerprint TEXT NOT NULL DEFAULT '', host_key_pending_fingerprint TEXT NOT NULL DEFAULT '', host_key_last_verified_at DATETIME, created_at DATETIME NOT NULL);`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_hosts_unique_target ON hosts(address, port, ssh_user);`,
 		`CREATE TABLE IF NOT EXISTS scans (host_id TEXT PRIMARY KEY, packages_json TEXT NOT NULL, needs_reboot INTEGER NOT NULL, needs_restart_json TEXT NOT NULL, needrestart_found INTEGER NOT NULL, raw_output TEXT NOT NULL, updated_at DATETIME NOT NULL);`,
+		`CREATE TABLE IF NOT EXISTS restricted_runs (host_id TEXT PRIMARY KEY, run_id TEXT NOT NULL UNIQUE, action TEXT NOT NULL);`,
+		`CREATE TABLE IF NOT EXISTS restricted_conversions (host_id TEXT PRIMARY KEY REFERENCES hosts(id) ON DELETE CASCADE,
+			auth_type TEXT NOT NULL, secret_cipher TEXT NOT NULL, pinned_fingerprint TEXT NOT NULL);`,
 		`CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, host_id TEXT NOT NULL, name TEXT, cron_expr TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'scan', enabled INTEGER NOT NULL DEFAULT 1);`,
 		`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
 		`CREATE TABLE IF NOT EXISTS host_notification_prefs (host_id TEXT PRIMARY KEY, updates_available INTEGER NOT NULL DEFAULT 1, auto_apply_success INTEGER NOT NULL DEFAULT 1, auto_apply_failure INTEGER NOT NULL DEFAULT 1, scan_failure INTEGER NOT NULL DEFAULT 1);`,
@@ -42,6 +45,9 @@ func Migrate(db *sql.DB) error {
 		if _, err := db.Exec(s); err != nil {
 			return err
 		}
+	}
+	if err := ensureHostColumn(db, "setup_mode", "TEXT NOT NULL DEFAULT 'standard'"); err != nil {
+		return err
 	}
 	if err := ensureHostColumn(db, "checks_enabled", "INTEGER NOT NULL DEFAULT 1"); err != nil {
 		return err
@@ -272,6 +278,12 @@ func GetUserByUsername(db *sql.DB, username string) (models.User, error) {
 }
 
 func CreateHost(db *sql.DB, h models.Host) (string, error) {
+	mode := h.SetupMode
+	if h.AllowsStandardSSH() {
+		mode = models.HostModeStandard
+	} else if mode != models.HostModeRestrictedPending {
+		return "", ErrRestrictedSetupChanged
+	}
 	checksEnabled := h.ChecksEnabled
 	if !checksEnabled {
 		checksEnabled = true
@@ -285,7 +297,7 @@ func CreateHost(db *sql.DB, h models.Host) (string, error) {
 		hostKeyMode = "tofu"
 	}
 	hostID := uuid.NewString()
-	_, err := db.Exec(`INSERT INTO hosts(id,name,address,port,ssh_user,auth_type,secret_cipher,checks_enabled,auto_update_policy,host_key_required,host_key_trust_mode,host_key_pinned_fingerprint,host_key_trusted_fingerprint,host_key_pending_fingerprint,created_at,skip_scheduled_apply) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, hostID, h.Name, h.Address, h.Port, h.SSHUser, h.AuthType, h.SecretCipher, boolToInt(checksEnabled), autoPolicy, boolToInt(h.HostKeyRequired), hostKeyMode, strings.TrimSpace(h.HostKeyPinned), strings.TrimSpace(h.HostKeyTrusted), strings.TrimSpace(h.HostKeyPending), time.Now().UTC(), boolToInt(h.SkipScheduledApply))
+	_, err := db.Exec(`INSERT INTO hosts(id,name,address,port,ssh_user,auth_type,secret_cipher,checks_enabled,auto_update_policy,host_key_required,host_key_trust_mode,host_key_pinned_fingerprint,host_key_trusted_fingerprint,host_key_pending_fingerprint,created_at,skip_scheduled_apply,setup_mode) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, hostID, h.Name, h.Address, h.Port, h.SSHUser, h.AuthType, h.SecretCipher, boolToInt(checksEnabled), autoPolicy, boolToInt(h.HostKeyRequired), hostKeyMode, strings.TrimSpace(h.HostKeyPinned), strings.TrimSpace(h.HostKeyTrusted), strings.TrimSpace(h.HostKeyPending), time.Now().UTC(), boolToInt(h.SkipScheduledApply), mode)
 	if err != nil && isUniqueConstraintErr(err) {
 		return "", ErrHostExists
 	}
@@ -296,7 +308,7 @@ func CreateHost(db *sql.DB, h models.Host) (string, error) {
 }
 
 func ListHosts(db *sql.DB) ([]models.Host, error) {
-	rows, err := db.Query(`SELECT id,name,address,port,ssh_user,auth_type,checks_enabled,auto_update_policy,host_key_required,host_key_trust_mode,host_key_pinned_fingerprint,host_key_trusted_fingerprint,host_key_pending_fingerprint,host_key_last_verified_at,tags_json,exclude_from_bulk,skip_scheduled_apply,created_at FROM hosts ORDER BY name`)
+	rows, err := db.Query(`SELECT id,name,address,port,ssh_user,auth_type,checks_enabled,auto_update_policy,host_key_required,host_key_trust_mode,host_key_pinned_fingerprint,host_key_trusted_fingerprint,host_key_pending_fingerprint,host_key_last_verified_at,tags_json,exclude_from_bulk,skip_scheduled_apply,created_at,setup_mode FROM hosts ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -307,7 +319,7 @@ func ListHosts(db *sql.DB) ([]models.Host, error) {
 		var checksEnabled, hostKeyRequired, excludeFromBulk, skipApply int
 		var hostKeyLastVerified sql.NullTime
 		var tagsJSON string
-		if err := rows.Scan(&h.ID, &h.Name, &h.Address, &h.Port, &h.SSHUser, &h.AuthType, &checksEnabled, &h.AutoUpdatePolicy, &hostKeyRequired, &h.HostKeyTrustMode, &h.HostKeyPinned, &h.HostKeyTrusted, &h.HostKeyPending, &hostKeyLastVerified, &tagsJSON, &excludeFromBulk, &skipApply, &h.CreatedAt); err != nil {
+		if err := rows.Scan(&h.ID, &h.Name, &h.Address, &h.Port, &h.SSHUser, &h.AuthType, &checksEnabled, &h.AutoUpdatePolicy, &hostKeyRequired, &h.HostKeyTrustMode, &h.HostKeyPinned, &h.HostKeyTrusted, &h.HostKeyPending, &hostKeyLastVerified, &tagsJSON, &excludeFromBulk, &skipApply, &h.CreatedAt, &h.SetupMode); err != nil {
 			return nil, err
 		}
 		h.SkipScheduledApply = skipApply == 1
@@ -354,7 +366,7 @@ func GetHost(db *sql.DB, id string) (models.Host, error) {
 	var checksEnabled, hostKeyRequired, excludeFromBulk, skipApply int
 	var hostKeyLastVerified sql.NullTime
 	var tagsJSON string
-	err := db.QueryRow(`SELECT id,name,address,port,ssh_user,auth_type,secret_cipher,checks_enabled,auto_update_policy,host_key_required,host_key_trust_mode,host_key_pinned_fingerprint,host_key_trusted_fingerprint,host_key_pending_fingerprint,host_key_last_verified_at,tags_json,exclude_from_bulk,skip_scheduled_apply,created_at FROM hosts WHERE id=?`, id).Scan(&h.ID, &h.Name, &h.Address, &h.Port, &h.SSHUser, &h.AuthType, &h.SecretCipher, &checksEnabled, &h.AutoUpdatePolicy, &hostKeyRequired, &h.HostKeyTrustMode, &h.HostKeyPinned, &h.HostKeyTrusted, &h.HostKeyPending, &hostKeyLastVerified, &tagsJSON, &excludeFromBulk, &skipApply, &h.CreatedAt)
+	err := db.QueryRow(`SELECT id,name,address,port,ssh_user,auth_type,secret_cipher,checks_enabled,auto_update_policy,host_key_required,host_key_trust_mode,host_key_pinned_fingerprint,host_key_trusted_fingerprint,host_key_pending_fingerprint,host_key_last_verified_at,tags_json,exclude_from_bulk,skip_scheduled_apply,created_at,setup_mode FROM hosts WHERE id=?`, id).Scan(&h.ID, &h.Name, &h.Address, &h.Port, &h.SSHUser, &h.AuthType, &h.SecretCipher, &checksEnabled, &h.AutoUpdatePolicy, &hostKeyRequired, &h.HostKeyTrustMode, &h.HostKeyPinned, &h.HostKeyTrusted, &h.HostKeyPending, &hostKeyLastVerified, &tagsJSON, &excludeFromBulk, &skipApply, &h.CreatedAt, &h.SetupMode)
 	if err != nil {
 		return h, err
 	}
@@ -386,8 +398,19 @@ func GetHost(db *sql.DB, id string) (models.Host, error) {
 	return h, nil
 }
 
+// UpdateRestrictedHostMetadata changes only fields that do not affect verified SSH setup.
+func UpdateRestrictedHostMetadata(db *sql.DB, id, name string, tags []string, checks, skip bool) error {
+	if tags == nil {
+		tags = []string{}
+	}
+	data, _ := json.Marshal(tags)
+	result, err := db.Exec(`UPDATE hosts SET name=?, tags_json=?, checks_enabled=?, skip_scheduled_apply=?
+		WHERE id=? AND setup_mode IN ('restricted_pending','restricted')`, name, string(data), boolToInt(checks), boolToInt(skip), id)
+	return checkSetupUpdate(result, err)
+}
+
 func UpdateHost(db *sql.DB, h models.Host) error {
-	res, err := db.Exec(`UPDATE hosts SET name=?, address=?, port=?, ssh_user=?, auth_type=?, secret_cipher=? WHERE id=?`, h.Name, h.Address, h.Port, h.SSHUser, h.AuthType, h.SecretCipher, h.ID)
+	res, err := db.Exec(`UPDATE hosts SET name=?, address=?, port=?, ssh_user=?, auth_type=?, secret_cipher=? WHERE id=? AND setup_mode IN ('standard','')`, h.Name, h.Address, h.Port, h.SSHUser, h.AuthType, h.SecretCipher, h.ID)
 	if err != nil {
 		if isUniqueConstraintErr(err) {
 			return ErrHostExists
@@ -411,7 +434,7 @@ func DeleteHost(db *sql.DB, id string) error {
 	}
 	defer tx.Rollback()
 
-	res, err := tx.Exec(`DELETE FROM hosts WHERE id=?`, id)
+	res, err := tx.Exec(`DELETE FROM hosts WHERE id=? AND NOT EXISTS (SELECT 1 FROM restricted_runs WHERE host_id=hosts.id)`, id)
 	if err != nil {
 		return err
 	}
@@ -423,6 +446,9 @@ func DeleteHost(db *sql.DB, id string) error {
 		return sql.ErrNoRows
 	}
 	if _, err := tx.Exec(`DELETE FROM scans WHERE host_id=?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM restricted_conversions WHERE host_id=?`, id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM scan_history WHERE host_id=?`, id); err != nil {
@@ -1032,7 +1058,7 @@ func ListHostKeyAuditEvents(db *sql.DB, hostID string, limit int) ([]models.Host
 	if limit > 100 {
 		limit = 100
 	}
-	rows, err := db.Query(`SELECT id, host_id, event, previous_fingerprint, new_fingerprint, note, created_at FROM host_key_audit WHERE host_id=? ORDER BY created_at DESC LIMIT ?`, hostID, limit)
+	rows, err := db.Query(`SELECT id, host_id, event, previous_fingerprint, new_fingerprint, note, created_at FROM host_key_audit WHERE host_id=? ORDER BY created_at DESC, rowid DESC LIMIT ?`, hostID, limit)
 	if err != nil {
 		return nil, err
 	}

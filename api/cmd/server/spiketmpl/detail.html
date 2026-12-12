@@ -27,8 +27,21 @@
     <div class="dsub">{{.V.Address}}{{if .V.OsName}} &middot; {{.V.OsName}}{{end}}{{if .Snap.Kernel}} &middot; {{.Snap.Kernel}}{{end}}{{if .V.Uptime}} &middot; up {{.V.Uptime}}{{end}}</div>
     {{if .V.Tags}}<div class="tags" style="margin-top:9px">{{range .V.Tags}}<span class="tag">{{.}}</span>{{end}}</div>{{end}}
     <div class="connrow" id="conn-{{.V.ID}}" hx-get="/hosts/{{.V.ID}}/connline" hx-trigger="load" hx-swap="innerHTML"><span class="dot dot-checking"></span> <span class="conntext">checking&hellip;</span></div>
-    <div class="signal" style="margin:13px 0 0">{{template "signal" .V}}</div>
-    {{if .V.Unverified}}
+    <div class="signal" style="margin:13px 0 0">{{if .V.SetupPending}}<span class="pill warn">{{template "i-shield"}} Pending Setup</span>{{else}}{{template "signal" .V}}{{end}}</div>
+    {{if .V.SetupPending}}
+    {{if .InstallerAvailable}}
+    <div class="actionrow">
+      <a class="btn ghost" href="/installers/patchdeck-installer.sh" download>Download installer</a>
+      <a class="btn ghost" href="/installers/patchdeck-installer.sh.sig" download>Download signature</a>
+      <a class="btn ghost" href="/hosts/{{.V.ID}}/restricted-declaration.json" download>Download host declaration</a>
+    </div>
+    <p class="hint">Verify the installer signature with your trusted release key. Then run the dry run in a local administrator session, using the IP the host sees for PatchDeck&rsquo;s SSH connection.</p>
+    <pre class="mono">sudo sh patchdeck-installer.sh install-restricted --dry-run SOURCE_IP &lt; patchdeck-host.json</pre>
+    <p class="hint">Review the plan before repeating the command with <code>--confirm</code>.</p>
+    <button class="btn primary" hx-post="/hosts/{{.V.ID}}/restricted/verify" hx-target="#restricted-setup-result">Verify connection</button>
+    <div id="restricted-setup-result" role="status" aria-live="polite"></div>
+    {{end}}
+    {{else if .V.Unverified}}
     <div class="c-actions" style="margin-top:14px"><span class="pill warn">{{template "i-shield"}} Awaiting host-key approval</span></div>
     {{else}}
     <div class="c-actions" style="margin-top:14px">
@@ -42,7 +55,35 @@
     <div id="actionarea-{{.V.ID}}"></div>
   </div>
 
-  {{if .Host.HostKeyPending}}
+  {{if .CanBeginRestricted}}
+  <details>
+    <summary class="section-h">Set up Restricted SSH</summary>
+    <p class="hint">Operations pause until the installer has configured the <code>patchdeck</code> account and verification succeeds. Your saved sudo password is cleared after verification.</p>
+    <form class="form" hx-post="/hosts/{{.V.ID}}/restricted/begin" hx-target="#conversion-result" hx-confirm="Pause operations and begin Restricted setup for this host?">
+      <label for="conversion-key">SSH key</label>
+      <select id="conversion-key" name="conversion_key" onchange="document.getElementById('conversion-import').hidden=this.value!=='key'">
+        {{if eq .Host.AuthType "key"}}<option value="existing">Reuse this host’s SSH key</option>{{end}}
+        <option value="app_key">Use PatchDeck’s SSH key</option>
+        <option value="key">Import an SSH private key</option>
+      </select>
+      <div id="conversion-import" class="field" hidden>
+        <label for="conversion-private">SSH private key</label>
+        <textarea id="conversion-private" name="private_key_pem" autocomplete="off" spellcheck="false"></textarea>
+        <label for="conversion-passphrase">Key passphrase (optional)</label>
+        <input id="conversion-passphrase" name="passphrase" type="password" autocomplete="new-password">
+      </div>
+      {{if not (or .Host.HostKeyPinned .Host.HostKeyTrusted)}}
+      <label for="conversion-fingerprint">SSH host key fingerprint</label>
+      <input id="conversion-fingerprint" name="host_key_pinned_fingerprint" placeholder="SHA256:…" autocomplete="off" required>
+      {{end}}
+      <button class="btn ghost" type="submit">Start Restricted setup</button>
+    </form>
+    <div id="conversion-result" role="status" aria-live="polite"></div>
+  </details>
+  {{end}}
+
+  {{if .V.SetupPending}}
+  {{else if .Host.HostKeyPending}}
     {{if .Host.HostKeyTrusted}}
     <div class="section-h">Host key changed</div>
     <div class="formerr" style="margin-bottom:11px">The SSH host key no longer matches the approved one. This can be a legitimate rebuild or rekey &mdash; or a man-in-the-middle. Connections are paused until you decide.</div>
@@ -80,17 +121,17 @@
   <p class="formsub" style="margin:9px 0 7px">A live restart can&rsquo;t clear these &mdash; they came back flagged after a restart on the same boot, so they need a reboot to apply:</p>
   <div class="units">{{range .V.RebootServices}}<span class="pill warn">{{.}}</span>{{end}}</div>
   {{end}}
-  <div class="actionrow">
+  {{if not (or .V.SetupPending .V.Restricted)}}<div class="actionrow">
     <button class="btn danger" hx-get="/hosts/{{.V.ID}}/reboot-confirm?out=actionarea-{{.V.ID}}" hx-target="#actionarea-{{.V.ID}}" hx-swap="innerHTML">Reboot host</button>
-  </div>
+  </div>{{end}}
   {{end}}
 
   {{if .V.RestartServices}}
   <div class="section-h">Services needing restart ({{len .V.RestartServices}})</div>
   <div class="units">{{range .V.RestartServices}}<span class="pill warn">{{.}}</span>{{end}}</div>
-  <div class="actionrow">
+  {{if not (or .V.SetupPending .V.Restricted)}}<div class="actionrow">
     <button class="btn primary" hx-get="/hosts/{{.V.ID}}/restart-confirm?out=actionarea-{{.V.ID}}" hx-target="#actionarea-{{.V.ID}}" hx-swap="innerHTML">Restart services</button>
-  </div>
+  </div>{{end}}
   {{end}}
 
   <div id="stoppedsec-{{.V.ID}}">{{template "stoppedsec" .V}}</div>
@@ -114,6 +155,7 @@
     </tbody>
   </table></div>
   {{else if .V.HasScan}}<p class="muted">Up to date &mdash; no packages to update.</p>
+  {{else if .V.SetupPending}}<p class="muted">Complete Restricted setup before the first scan.</p>
   {{else}}<p class="muted">This host has never been scanned. Hit &ldquo;Scan now&rdquo;.</p>{{end}}
 
   {{if .Snap.DeferredPackages}}
@@ -126,7 +168,7 @@
   <div class="section-h">Notifications <span style="text-transform:none;letter-spacing:0;font-family:var(--fsans);color:var(--muted);font-weight:400">&mdash; override the global alerts for this host</span></div>
   {{template "hostnotif" (dict "ID" .V.ID "P" .Prefs)}}
 
-  {{if not .V.Unverified}}
+  {{if not (or .V.Unverified .V.SetupPending .V.Restricted)}}
   <div class="section-h">Power</div>
   <div class="actionrow">
     {{if not .V.RebootAny}}<button class="btn ghost" hx-get="/hosts/{{.V.ID}}/reboot-confirm?out=pwrarea-{{.V.ID}}" hx-target="#pwrarea-{{.V.ID}}" hx-swap="innerHTML">Reboot host</button>{{end}}

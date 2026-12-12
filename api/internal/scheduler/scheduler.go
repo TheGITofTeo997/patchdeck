@@ -25,6 +25,8 @@ type Engine struct {
 	secrets           *crypto.SealBox
 	notifier          *notify.Dispatcher
 	defaultAppriseURL string
+	restrictedScan    func(context.Context, models.Host) (models.ScanResult, error)
+	restrictedApply   func(context.Context, models.Host) error
 
 	mu            sync.Mutex
 	lastRunKey    map[string]string // per-job minute-dedup, pruned each tick
@@ -386,6 +388,10 @@ func (e *Engine) runJob(ctx context.Context, j models.Job) {
 		func() {
 			defer e.unlock(host.ID) // released even if the step panics (runJob recovers it)
 			known = true
+			if host.SetupMode == models.HostModeRestricted {
+				hostOK = e.runRestricted(ctx, host, hostMode, notes)
+				return
+			}
 			switch hostMode {
 			case "scan":
 				hostOK = e.runScan(j, host, notes)
@@ -423,7 +429,6 @@ func (e *Engine) runJob(ctx context.Context, j models.Job) {
 	e.finishRun(runID, status, total, ok, failed, strings.Join(details, "; "))
 	e.sendDigest(notes)
 	_ = db.PruneJobRuns(e.db, j.ID, 50)
-	_ = ctx
 }
 
 // How long a scheduled job waits for a host a manual action holds (an apply can take up to 2 h),
@@ -452,6 +457,9 @@ func (e *Engine) waitLock(hostID, what string) bool {
 // scheduled applies is never updated by a schedule: an apply job skips it ("" = skip), a scan +
 // apply job only scans it. why says which rule applied ("" = none).
 func scheduledMode(mode string, h models.Host) (hostMode, why string) {
+	if !h.AllowsStandardSSH() && h.SetupMode != models.HostModeRestricted {
+		return "", "Restricted setup is pending"
+	}
 	if !h.ChecksEnabled {
 		return "", "checks disabled"
 	}

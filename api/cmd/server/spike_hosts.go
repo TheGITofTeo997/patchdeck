@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,6 +13,7 @@ import (
 
 	"patchdeck/api/internal/db"
 	"patchdeck/api/internal/models"
+	"patchdeck/api/internal/restricted"
 )
 
 // spike_hosts.go — /next host management (add / edit / delete) plus host-key
@@ -32,6 +35,9 @@ type hostFormView struct {
 	HasPassword, HasKey, HasSudo bool
 	// Patchdeck's own public key, shown under the "Patchdeck key" auth option.
 	AppKeyPub, AppKeyFP string
+	InstallerAvailable  bool
+	RestrictedSelected  bool
+	RestrictedEdit      bool
 }
 
 // withStored marks which secrets a host has stored, for the form's clear checkboxes.
@@ -57,6 +63,7 @@ func splitTags(s string) []string {
 }
 
 func (a *app) renderHostForm(w http.ResponseWriter, v hostFormView) {
+	v.InstallerAvailable = a.hostInstaller != nil
 	if a.appKeys != nil {
 		k := a.appKeys.Current()
 		v.AppKeyPub, v.AppKeyFP = k.AuthorizedKey, k.Fingerprint
@@ -102,6 +109,11 @@ func formSkip(r *http.Request) bool   { return r.FormValue("skip_scheduled_apply
 
 // nextHostNew renders a blank add-host form.
 func (a *app) nextHostNew(w http.ResponseWriter, r *http.Request) {
+	if a.hostInstaller != nil && r.URL.Query().Get("mode") == "restricted" {
+		a.renderHostForm(w, hostFormView{Mode: "new", RestrictedSelected: true, Port: 22,
+			SSHUser: "patchdeck", AuthType: "key", ChecksEnabled: true})
+		return
+	}
 	a.renderHostForm(w, hostFormView{
 		Mode: "new", Port: 22, AuthType: "key", HostKeyTrustMode: "tofu",
 		ChecksEnabled: true,
@@ -112,6 +124,15 @@ func (a *app) nextHostNew(w http.ResponseWriter, r *http.Request) {
 func (a *app) nextHostCreate(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	requestedMode := r.PostForm.Get("setup_mode")
+	if requestedMode == "restricted" {
+		a.createPendingRestrictedHost(w, r)
+		return
+	}
+	if requestedMode != "" && requestedMode != models.HostModeStandard {
+		http.Error(w, "Unknown host setup mode", http.StatusBadRequest)
 		return
 	}
 	req := formHostReq(r)
@@ -148,11 +169,82 @@ func (a *app) nextHostCreate(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
+func (a *app) createPendingRestrictedHost(w http.ResponseWriter, r *http.Request) {
+	if a.hostInstaller == nil {
+		http.Error(w, "Restricted setup is unavailable", http.StatusConflict)
+		return
+	}
+	req := formHostReq(r)
+	req.SSHUser = "patchdeck"
+	req.HostKeyTrustMode = "pinned"
+	normalizeHostRequest(&req)
+	checks, skip := formChecks(r), formSkip(r)
+	showError := func(message string) {
+		view := formViewFromReq("new", "", req, checks, skip, message)
+		view.RestrictedSelected = true
+		if req.AuthType != "key" && req.AuthType != models.AuthAppKey {
+			view.AuthType = "key"
+		}
+		a.renderHostForm(w, view)
+	}
+	if (req.AuthType != "key" && req.AuthType != models.AuthAppKey) || req.Password != "" || req.SudoPassword != "" {
+		showError("Restricted requires an SSH key. Remove any login or sudo password.")
+		return
+	}
+	if !validRestrictedFingerprint(req.HostKeyPinned) {
+		showError("Enter the SHA256 fingerprint of the host SSH key verified from your administrator session.")
+		return
+	}
+	if msg := validateHostRequest(req); msg != "" {
+		showError(msg)
+		return
+	}
+	if _, err := a.restrictedPublicKey(req.AuthType, req.PrivateKeyPEM, req.Passphrase); err != nil {
+		showError(err.Error())
+		return
+	}
+	scrubForAuth(&req)
+	keyCredentials, _ := json.Marshal(restricted.SSHKeyCredentials{PrivateKeyPEM: req.PrivateKeyPEM, Passphrase: req.Passphrase})
+	enc, err := a.secrets.Encrypt(keyCredentials)
+	if err != nil {
+		showError("Failed to encrypt host credentials.")
+		return
+	}
+	h := models.Host{Name: req.Name, Address: req.Address, Port: req.Port, SSHUser: req.SSHUser,
+		AuthType: req.AuthType, SecretCipher: enc, SetupMode: models.HostModeRestrictedPending,
+		ChecksEnabled: checks, AutoUpdatePolicy: "manual", SkipScheduledApply: skip,
+		HostKeyRequired: true, HostKeyTrustMode: "pinned", HostKeyPinned: req.HostKeyPinned}
+	id, err := db.CreateHost(a.db, h)
+	if err != nil {
+		msg := "Failed to create pending host."
+		if errors.Is(err, db.ErrHostExists) {
+			msg = "A host with the same address, port and SSH user already exists."
+		}
+		showError(msg)
+		return
+	}
+	_ = db.UpdateHostOperationalControls(a.db, id, checks, "manual", skip)
+	_ = db.UpdateHostTags(a.db, id, req.Tags)
+	_ = db.RecordActivity(a.db, id, req.Name, "host_added", "Host added with Restricted setup pending")
+	w.Header().Set("HX-Redirect", "/hosts/"+id)
+	w.WriteHeader(http.StatusOK)
+}
+
+func validRestrictedFingerprint(fingerprint string) bool {
+	encoded, found := strings.CutPrefix(fingerprint, "SHA256:")
+	digest, err := base64.RawStdEncoding.Strict().DecodeString(encoded)
+	return found && err == nil && len(digest) == 32 && base64.RawStdEncoding.EncodeToString(digest) == encoded
+}
+
 // nextHostEdit renders an edit form prefilled from the stored host (secrets excluded).
 func (a *app) nextHostEdit(w http.ResponseWriter, r *http.Request) {
 	host, err := db.GetHost(a.db, chi.URLParam(r, "id"))
 	if err != nil {
 		http.Error(w, "host not found", http.StatusNotFound)
+		return
+	}
+	if !host.AllowsStandardSSH() {
+		a.renderHostForm(w, restrictedEditView(host))
 		return
 	}
 	mode := strings.TrimSpace(host.HostKeyTrustMode)
@@ -167,6 +259,11 @@ func (a *app) nextHostEdit(w http.ResponseWriter, r *http.Request) {
 	}, stored))
 }
 
+func restrictedEditView(host models.Host) hostFormView {
+	return hostFormView{Mode: "edit", RestrictedEdit: true, ID: host.ID, Name: host.Name,
+		Tags: strings.Join(host.Tags, ", "), ChecksEnabled: host.ChecksEnabled, SkipScheduledApply: host.SkipScheduledApply}
+}
+
 // nextHostUpdate mirrors the JSON updateHost: blank secrets keep the stored ones, then
 // persists core fields + host-key policy + operational controls, and HX-redirects to detail.
 func (a *app) nextHostUpdate(w http.ResponseWriter, r *http.Request) {
@@ -178,6 +275,22 @@ func (a *app) nextHostUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	if !existing.AllowsStandardSSH() {
+		view := restrictedEditView(existing)
+		name := strings.TrimSpace(r.PostForm.Get("name"))
+		tags, checks, skip := splitTags(r.PostForm.Get("tags")), formChecks(r), formSkip(r)
+		if name == "" {
+			view.Err = "Enter a host name."
+		} else if err := db.UpdateRestrictedHostMetadata(a.db, id, name, tags, checks, skip); err != nil {
+			view.Err = "The host configuration changed. Refresh and try again."
+		}
+		if view.Err != "" {
+			a.renderHostForm(w, view)
+			return
+		}
+		w.Header().Set("HX-Redirect", "/hosts/"+id)
 		return
 	}
 	req := formHostReq(r)

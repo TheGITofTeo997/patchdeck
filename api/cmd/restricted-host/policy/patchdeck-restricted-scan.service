@@ -1,0 +1,10 @@
+[Unit]
+Description=PatchDeck Restricted package scan
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/patchdeck-restricted worker-scan
+TimeoutStartSec=30min
+UMask=0027
+PrivateTmp=yes
+ProtectHome=yes

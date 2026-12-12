@@ -1289,6 +1289,15 @@ func lastLines(s string, n int) string {
 	return strings.TrimSpace(strings.Join(lines[start:], " | "))
 }
 
+// PublicKeyForPrivateKey returns the public half using the same parser as SSH authentication.
+func PublicKeyForPrivateKey(key []byte, passphrase string) (ssh.PublicKey, error) {
+	signer, err := parseSigner(key, passphrase)
+	if err != nil {
+		return nil, err
+	}
+	return signer.PublicKey(), nil
+}
+
 func parseSigner(key []byte, passphrase string) (ssh.Signer, error) {
 	if passphrase != "" {
 		return ssh.ParsePrivateKeyWithPassphrase(key, []byte(passphrase))

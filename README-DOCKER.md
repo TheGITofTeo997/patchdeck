@@ -1,4 +1,4 @@
-# PatchDeck 2.13.9 - Docker on AMD64 and ARM64
+# PatchDeck 2.14.0 - Docker on AMD64 and ARM64
 
 Use the same `docker-compose.yml` on AMD64 servers and 64-bit ARM64 Raspberry Pi.
 Docker builds the native image for the host, without a fixed `platform` setting.
@@ -110,26 +110,13 @@ See the [setup guide](docs/integrations/homepage.md) and the copyable
 `PATCHDECK_HOMEPAGE_TOKEN` enables this route only; it is disabled by default.
 Keep it private and use Homepage's environment or file-secret substitution.
 
-## Add host SSH user guide
+## Verification status
 
-PatchDeck 2.13.8 added **Set up a PatchDeck SSH user** directly to the **Add host**
-screen. Expand the guide while filling out the existing form. It offers static
-copyable commands, specifies where to run each command, and explains per-host
-SSH keys and password-required sudo. It does not execute commands or collect secrets.
-
-## Verification status (2026-12-11)
-
-- Homepage access, aggregate metrics, actual HTTP process, Add host tutorial/form,
-  credential non-disclosure, Telegram, and TOTP QR
-  regression tests pass with Go 1.27.5 on Windows/AMD64.
-- Linux/AMD64 and Linux/ARM64 server binaries compile with CGO disabled; their
-  embedded build versions were checked and report Go 1.27.5.
-- Official `govulncheck` reports no vulnerabilities in the Linux/ARM64 binary.
-- The complete Go suite has one existing failure in
-  `TestVerifyHostKeyTOFUFirstTrustAndMismatchBlock` on this Windows environment:
-  audit events with equal timestamps are returned in an order the test does not
-  expect. The same failure was reproduced on the original upstream source;
-  the rest of the suite passes when that test is excluded.
-- The Docker ZIP was rebuilt from the current source and its CRC verified.
-- Docker is unavailable in the preparation environment. Container startup and
-  a container-image scanner have not been run; verify the rebuilt image on your host.
+- The Go regression suite passed on Windows AMD64. Linux binaries were built
+  for AMD64 and ARM64.
+- Debian 13 exercised the AMD64 worker with real SSH, sudo, systemd and APT.
+  The signed installer completed the host and application lifecycle in the
+  Ubuntu 24.04 systemd fixture, including an actual update of a test package.
+- The Docker source archive passed CRC verification. An AMD64 image built
+  from the candidate sources passed its container health check. Physical
+  Raspberry Pi runtime was not tested.

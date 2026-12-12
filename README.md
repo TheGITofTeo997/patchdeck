@@ -98,7 +98,7 @@ git clone https://github.com/TheGITofTeo997/patchdeck.git
 cd patchdeck
 ```
 
-Alternatively, download [`releases/patchdeck-2.13.9-docker.zip`](releases/patchdeck-2.13.9-docker.zip),
+Alternatively, download [`releases/patchdeck-2.14.0-docker.zip`](releases/patchdeck-2.14.0-docker.zip),
 extract it, and enter the `patchdeck-docker` directory. The ZIP contains the full
 Docker build context, not a prebuilt image. The remaining steps are identical.
 Only the latest Docker source ZIP is kept in `releases/`; older ZIPs remain
@@ -144,20 +144,15 @@ Add hosts from the dashboard. To use PatchDeck's generated key, copy its public
 key from **Settings → SSH key** into the remote user's `authorized_keys` file,
 then verify and approve the host fingerprint.
 
-## Set up a PatchDeck SSH user
+## SSH keys
 
-On **Add host**, expand **Set up a PatchDeck SSH user** before completing the form.
-The built-in guide provides static, copyable instructions for Debian, Ubuntu, and
-Proxmox: create or check the account, generate a separate Ed25519 key per host,
-append the public key, require key-only SSH, and verify password-authenticated sudo.
-It also explains the account-specific exception for hosts already using
-`Defaults rootpw` and when to apply an optional source-IP restriction.
+For the signed optional host installer and Restricted setup, see
+[Host onboarding](docs/host-onboarding.md).
 
-Commands are run manually in the locations indicated. The guide does not execute
-commands, collect credentials, or read values from the form. Enter the private key,
-optional passphrase, and the dedicated account's sudo password only in the existing
-host fields. The standard sudo group grants full root privileges; the guide does
-not configure passwordless sudo or require saving the root password.
+New PatchDeck-generated keys use ECDSA P-384. For a new key generated on
+your computer, use `ssh-keygen -t ecdsa -b 384 -a 100`. Existing supported keys
+can be reused, including Ed25519 and ECDSA P-256. The remote server's SSH host
+key is independent of the key used to log in.
 
 ## Homepage widget
 

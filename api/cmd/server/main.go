@@ -32,6 +32,7 @@ import (
 	"patchdeck/api/internal/ratelimit"
 	"patchdeck/api/internal/rbac"
 	"patchdeck/api/internal/restartpolicy"
+	"patchdeck/api/internal/restricted"
 	"patchdeck/api/internal/scheduler"
 	"patchdeck/api/internal/sshx"
 	"patchdeck/api/internal/tasks"
@@ -44,18 +45,19 @@ import (
 )
 
 type app struct {
-	cfg          config.Config
-	db           *sql.DB
-	secrets      *crypto.SealBox
-	sshClient    *sshx.Client
-	notifier     *notify.Dispatcher
-	coalescer    *notify.Coalescer // groups dashboard/API notifications in digest delivery
-	appKeys      *appkey.Store     // Patchdeck's own SSH keypair (auth_type "app_key")
-	sched        *scheduler.Engine
-	tasks        *tasks.Manager // server-side host actions (decision 0009)
-	limiter      *ratelimit.HostLimiter
-	loginLimiter *ratelimit.LoginLimiter
-	startTime    time.Time
+	cfg           config.Config
+	hostInstaller *restricted.Installer
+	db            *sql.DB
+	secrets       *crypto.SealBox
+	sshClient     *sshx.Client
+	notifier      *notify.Dispatcher
+	coalescer     *notify.Coalescer // groups dashboard/API notifications in digest delivery
+	appKeys       *appkey.Store     // Patchdeck's own SSH keypair (auth_type "app_key")
+	sched         *scheduler.Engine
+	tasks         *tasks.Manager // server-side host actions (decision 0009)
+	limiter       *ratelimit.HostLimiter
+	loginLimiter  *ratelimit.LoginLimiter
+	startTime     time.Time
 	// selfBootID is this container's /proc/sys/kernel/random/boot_id. Because boot_id is the
 	// host kernel's and is NOT namespaced, it equals the boot_id of the machine Patchdeck runs
 	// on — so a managed host whose scanned boot_id matches this one IS that machine, and we keep
@@ -119,16 +121,21 @@ func main() {
 	tzName, _ := time.Now().Zone()
 	log.Printf("scheduler timezone: %s (local now %s) — set the TZ env var to change", tzName, time.Now().Format("2006-01-02 15:04:05 -0700"))
 
+	installer, err := configuredHostInstaller(os.Getenv("PATCHDECK_HOST_INSTALLER_PATH"), os.Getenv("PATCHDECK_HOST_INSTALLER_PUBLIC_KEY_PATH"))
+	if err != nil {
+		log.Printf("host installer unavailable: %v", err)
+	}
 	a := &app{
-		cfg:          cfg,
-		db:           database,
-		secrets:      seal,
-		sshClient:    sshClient,
-		notifier:     notifier,
-		limiter:      ratelimit.NewHostLimiter(30 * time.Second),
-		loginLimiter: ratelimit.NewLoginLimiter(8, 15*time.Minute),
-		startTime:    time.Now(),
-		selfBootID:   readSelfBootID(),
+		hostInstaller: installer,
+		cfg:           cfg,
+		db:            database,
+		secrets:       seal,
+		sshClient:     sshClient,
+		notifier:      notifier,
+		limiter:       ratelimit.NewHostLimiter(30 * time.Second),
+		loginLimiter:  ratelimit.NewLoginLimiter(8, 15*time.Minute),
+		startTime:     time.Now(),
+		selfBootID:    readSelfBootID(),
 	}
 	if a.selfBootID != "" {
 		log.Printf("self boot_id %s — a managed host reporting this boot_id is the machine Patchdeck runs on and is auto-excluded from fleet reboots", a.selfBootID)
@@ -149,6 +156,10 @@ func main() {
 	a.sched.SetSelfBootID(a.selfBootID)
 	a.tasks = a.newTaskManager()
 	a.sched.SetLocker(a.tasks) // a scheduled job and a manual action never overlap on one host
+	a.sched.SetRestrictedOperations(a.scanRestricted, func(ctx context.Context, host models.Host) error {
+		_, err := a.applyRestricted(ctx, host, restrictedTask{}, func(string) {})
+		return err
+	})
 	a.coalescer = notify.NewCoalescer(coalesceQuiet, coalesceMaxHold, func(d notify.Digest) {
 		if !d.Notable() { // e.g. only "Apply" on hosts that had nothing to apply
 			return
@@ -279,8 +290,13 @@ func main() {
 		nr.Get("/hosts/{id}/reboot-confirm", a.nextRebootConfirm)
 		nr.Get("/hosts/{id}/shutdown-confirm", a.nextShutdownConfirm)
 		nr.Post("/hosts/{id}/shutdown", a.nextShutdown)
+		nr.Get("/installers/patchdeck-installer.sh", a.downloadHostInstaller)
+		nr.Get("/installers/patchdeck-installer.sh.sig", a.downloadHostInstaller)
 		nr.Get("/add", a.nextHostNew)
 		nr.Post("/hosts", a.nextHostCreate)
+		nr.Get("/hosts/{id}/restricted-declaration.json", a.downloadRestrictedDeclaration)
+		nr.Post("/hosts/{id}/restricted/begin", a.nextBeginRestrictedSetup)
+		nr.Post("/hosts/{id}/restricted/verify", a.nextVerifyRestrictedSetup)
 		nr.Get("/hosts/{id}/edit", a.nextHostEdit)
 		nr.Post("/hosts/{id}/edit", a.nextHostUpdate)
 		nr.Get("/hosts/{id}/delete-confirm", a.nextHostDeleteConfirm)
@@ -543,6 +559,19 @@ func (a *app) probeConnectivity(checker *sshx.Client, hostID string) hostConnect
 	if err != nil {
 		res.Connected = false
 		res.Error = "unable to load host secrets"
+		return res
+	}
+	if hostWithSecrets.SetupMode == models.HostModeRestricted {
+		res.Source = "restricted_status"
+		if err := checker.ProbeRestrictedSetup(context.Background(), hostWithSecrets, a.secrets, a.hostInstaller); err != nil {
+			res.Error = err.Error()
+		} else {
+			res.Connected = true
+		}
+		return res
+	}
+	if !hostWithSecrets.AllowsStandardSSH() {
+		res.Error = "Restricted setup is pending"
 		return res
 	}
 	if up, err := checker.CheckConnectivity(hostWithSecrets, a.secrets); err != nil {
@@ -879,10 +908,6 @@ func (a *app) deleteHost(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) scanHost(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	if ok, retryAfter := a.limiter.Allow(id + ":scan"); !ok {
-		writeJSON(w, 429, map[string]any{"error": "rate limited", "retry_after_seconds": retryAfter})
-		return
-	}
 	if !a.lockHost(w, id, "API scan") {
 		return
 	}
@@ -892,12 +917,25 @@ func (a *app) scanHost(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "host not found"})
 		return
 	}
+	if !host.AllowsStandardSSH() && host.SetupMode != models.HostModeRestricted {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "Restricted setup is pending"})
+		return
+	}
+	if ok, retryAfter := a.limiter.Allow(id + ":scan"); !ok {
+		writeJSON(w, 429, map[string]any{"error": "rate limited", "retry_after_seconds": retryAfter})
+		return
+	}
 	force := parseBoolQuery(r.URL.Query().Get("force"))
 	if !host.ChecksEnabled && !force {
 		writeJSON(w, 409, map[string]string{"error": "host checks are disabled for this host; enable checks or retry with force=true"})
 		return
 	}
-	res, err := a.sshClient.ScanHost(host, a.secrets)
+	prev, _, _ := db.GetScanSnapshot(a.db, host.ID)
+	res, err := a.scanConfiguredHost(r.Context(), host, nil)
+	if errors.Is(err, errHostSetupPending) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	}
 	if err != nil {
 		var hkErr *sshx.HostKeyError
 		if errors.As(err, &hkErr) {
@@ -911,8 +949,6 @@ func (a *app) scanHost(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
-	prev, _, _ := db.GetScanSnapshot(a.db, host.ID)
-	_ = db.UpsertScanResult(a.db, host.ID, res)
 	_ = db.RecordActivity(a.db, host.ID, host.Name, "scan_ok", fmt.Sprintf("Scan completed: %d packages available", len(res.Packages)))
 	a.notifyIfNewUpdates(nil, host, prev.Packages, res)
 	writeJSON(w, 200, res)
@@ -920,10 +956,6 @@ func (a *app) scanHost(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) applyUpdates(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	if ok, retryAfter := a.limiter.Allow(id + ":apply"); !ok {
-		writeJSON(w, 429, map[string]any{"error": "rate limited", "retry_after_seconds": retryAfter})
-		return
-	}
 	if !a.lockHost(w, id, "API apply") {
 		return
 	}
@@ -933,9 +965,30 @@ func (a *app) applyUpdates(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "host not found"})
 		return
 	}
+	if !host.AllowsStandardSSH() && host.SetupMode != models.HostModeRestricted {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "Restricted setup is pending"})
+		return
+	}
+	if ok, retryAfter := a.limiter.Allow(id + ":apply"); !ok {
+		writeJSON(w, 429, map[string]any{"error": "rate limited", "retry_after_seconds": retryAfter})
+		return
+	}
 	force := parseBoolQuery(r.URL.Query().Get("force"))
 	if !host.ChecksEnabled && !force {
 		writeJSON(w, 409, map[string]string{"error": "host checks are disabled for this host; enable checks or retry with force=true"})
+		return
+	}
+	if host.SetupMode == models.HostModeRestricted {
+		res, err := a.applyRestricted(context.Background(), host, restrictedTask{}, func(string) {})
+		if err != nil {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "run_id": res.RunID, "state": res.State})
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+		return
+	}
+	if !host.AllowsStandardSSH() {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "Restricted setup is pending"})
 		return
 	}
 	res, err := a.sshClient.ApplyUpdates(host, a.secrets)
@@ -2066,7 +2119,7 @@ func (a *app) listTags(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, 200, tags)
 }
 
-func (a *app) scanAllHosts(w http.ResponseWriter, _ *http.Request) {
+func (a *app) scanAllHosts(w http.ResponseWriter, r *http.Request) {
 	hosts, err := db.ListHosts(a.db)
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": "Failed to load hosts"})
@@ -2097,13 +2150,12 @@ func (a *app) scanAllHosts(w http.ResponseWriter, _ *http.Request) {
 			results = append(results, scanAllResult{HostID: host.ID, HostName: host.Name, Success: false, Error: "busy with another action"})
 			continue
 		}
-		res, err := a.sshClient.ScanHost(fullHost, a.secrets)
+		res, err := a.scanConfiguredHost(r.Context(), fullHost, nil)
 		a.unlockHost(host.ID)
 		if err != nil {
 			results = append(results, scanAllResult{HostID: host.ID, HostName: host.Name, Success: false, Error: err.Error()})
 			continue
 		}
-		_ = db.UpsertScanResult(a.db, host.ID, res)
 		results = append(results, scanAllResult{HostID: host.ID, HostName: host.Name, Success: true, PackagesCount: len(res.Packages)})
 	}
 	if results == nil {
@@ -2531,7 +2583,8 @@ func (a *app) scanHostStream(w http.ResponseWriter, r *http.Request) {
 		sseWrite(w, flusher, "line", map[string]any{"text": line, "seq": seq})
 	}
 
-	res, err := a.sshClient.ScanHostStreaming(r.Context(), host, a.secrets, onLine)
+	prev, _, _ := db.GetScanSnapshot(a.db, host.ID)
+	res, err := a.scanConfiguredHost(r.Context(), host, onLine)
 	if err != nil {
 		// Client disconnected (browser closed mid-scan): the scan was aborted on
 		// purpose — don't record a failure or send a failure notification.
@@ -2554,8 +2607,6 @@ func (a *app) scanHostStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	prev, _, _ := db.GetScanSnapshot(a.db, host.ID)
-	_ = db.UpsertScanResult(a.db, host.ID, res)
 	_ = db.RecordActivity(a.db, host.ID, host.Name, "scan_ok", fmt.Sprintf("Scan completed: %d packages available", len(res.Packages)))
 	a.notifyIfNewUpdates(nil, host, prev.Packages, res)
 	sseWrite(w, flusher, "result", res)
@@ -2594,6 +2645,24 @@ func (a *app) applyStream(w http.ResponseWriter, r *http.Request) {
 	sseWrite(w, flusher, "start", map[string]string{"host_id": host.ID, "host_name": host.Name, "mode": "apply"})
 
 	seq := 0
+	if host.SetupMode == models.HostModeRestricted {
+		res, err := a.applyRestricted(context.Background(), host, restrictedTask{}, func(line string) {
+			seq++
+			sseWrite(w, flusher, "line", map[string]any{"text": line, "seq": seq})
+		})
+		if err != nil {
+			sseWrite(w, flusher, "error", map[string]string{"error": err.Error(), "run_id": res.RunID})
+		} else {
+			sseWrite(w, flusher, "result", res)
+		}
+		sseWrite(w, flusher, "done", map[string]string{})
+		return
+	}
+	if !host.AllowsStandardSSH() {
+		sseWrite(w, flusher, "error", map[string]string{"error": "Restricted setup is pending"})
+		sseWrite(w, flusher, "done", map[string]string{})
+		return
+	}
 	unpackCount := 0
 	setupCount := 0
 	onLine := func(line string) {

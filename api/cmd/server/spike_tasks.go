@@ -147,16 +147,18 @@ func (a *app) stepScan(ctx context.Context, r *tasks.Run) tasks.Result {
 	if err != nil {
 		return failed("host not found")
 	}
+	if !host.AllowsStandardSSH() && host.SetupMode != models.HostModeRestricted {
+		return failed("Restricted setup is pending")
+	}
 	r.Line("", "Connecting to "+host.Name+"…")
 	prev, _, _ := db.GetScanSnapshot(a.db, host.ID) // before the upsert, for new-updates detection
-	res, err := a.sshClient.ScanHostStreaming(ctx, host, a.secrets, func(l string) { r.Line("", l) })
+	res, err := a.scanConfiguredHost(ctx, host, func(l string) { r.Line("", l) })
 	if err != nil {
 		a.notifyScanFailure(r, host, fmt.Sprintf("Patchdeck: scan FAILED on %s (%v)", host.Name, err), err.Error())
 		_ = db.RecordActivity(a.db, host.ID, host.Name, "scan_fail", fmt.Sprintf("Scan failed: %v", err))
 		r.Line("err", "Scan failed: "+hostErrText(err))
 		return failed(hostErrText(err))
 	}
-	_ = db.UpsertScanResult(a.db, host.ID, res)
 	_ = db.RecordActivity(a.db, host.ID, host.Name, "scan_ok", fmt.Sprintf("Scan completed: %d packages available", len(res.Packages)))
 	a.notifyIfNewUpdates(r, host, prev.Packages, res)
 	msg := fmt.Sprintf("Scan complete — %d update(s) available.", len(res.Packages))
@@ -171,6 +173,12 @@ func (a *app) stepApply(ctx context.Context, r *tasks.Run) tasks.Result {
 	host, err := db.GetHost(a.db, r.HostID)
 	if err != nil {
 		return failed("host not found")
+	}
+	if host.SetupMode == models.HostModeRestricted {
+		return a.stepRestrictedApply(ctx, host, r)
+	}
+	if !host.AllowsStandardSSH() {
+		return failed("Apply is unavailable for this host setup")
 	}
 	emit := func(l string) { r.Line("", l) }
 	var res models.ApplyResult
@@ -214,6 +222,22 @@ func (a *app) stepApply(ctx context.Context, r *tasks.Run) tasks.Result {
 	return tasks.Result{Status: tasks.StOK, Summary: msg}
 }
 
+func (a *app) stepRestrictedApply(ctx context.Context, host models.Host, r *tasks.Run) tasks.Result {
+	r.Line("", "Applying updates over Restricted SSH…")
+	_, err := a.applyRestricted(ctx, host, restrictedTask{ID: r.TaskID, Ref: r.Ref}, func(line string) { r.Line("", line) })
+	if err != nil {
+		a.notifyApplyFailure(r, host, err)
+		r.Line("err", hostErrText(err))
+		return failed(hostErrText(err))
+	}
+	message := "Restricted apply completed."
+	r.Line("ok", message)
+	if _, err := a.scanRestricted(ctx, host); err != nil {
+		r.Line("err", "Updates were applied, but refreshing the scan failed. Scan again to refresh this host.")
+	}
+	return tasks.Result{Status: tasks.StOK, Summary: message}
+}
+
 // stepRestart is the smart restart (spike_restart.go's rules): restart only the units a live
 // restart can clear, mark the ones actually restarted, then re-scan. A unit still flagged on the
 // same boot is learned reboot-only by that scan.
@@ -221,6 +245,9 @@ func (a *app) stepRestart(ctx context.Context, r *tasks.Run) tasks.Result {
 	host, err := db.GetHost(a.db, r.HostID)
 	if err != nil {
 		return failed("host not found")
+	}
+	if !host.AllowsStandardSSH() {
+		return failed("Restart is unavailable for Restricted hosts")
 	}
 	snap, _, err := db.GetScanSnapshot(a.db, host.ID)
 	if err != nil {
@@ -326,6 +353,9 @@ func (a *app) stepReboot(ctx context.Context, r *tasks.Run) tasks.Result {
 	if err != nil {
 		return failed("host not found")
 	}
+	if !host.AllowsStandardSSH() {
+		return failed("Reboot is unavailable for Restricted hosts")
+	}
 	sent := time.Now()
 	if r.Ref != "" {
 		if sec, err := strconv.ParseInt(strings.TrimPrefix(r.Ref, "sent="), 10, 64); err == nil {
@@ -374,6 +404,12 @@ func (a *app) stepReboot(ctx context.Context, r *tasks.Run) tasks.Result {
 // Protection is NOT checked here: "… all" leaves protected hosts out, an explicit selection keeps
 // them (with a warning, decision 0009). Patchdeck's own host never gets a bulk reboot or restart.
 func actionFits(kind string, v nextHostView) (bool, string) {
+	if v.SetupPending {
+		return false, "Restricted setup is pending"
+	}
+	if v.Restricted && (kind == tasks.KindReboot || kind == tasks.KindRestart) {
+		return false, "not available in Restricted mode"
+	}
 	if v.Unverified || v.PendingKey {
 		return false, "awaiting key approval"
 	}
@@ -413,7 +449,7 @@ func actionFits(kind string, v nextHostView) (bool, string) {
 // host and hosts awaiting key approval stay out. Everything else follows actionFits (an apply with no
 // updates or a restart with nothing flagged has nothing to do). "… all" buttons keep actionFits.
 func selectionFits(kind string, v nextHostView) (bool, string) {
-	if kind == tasks.KindReboot && !v.Unverified && !v.PendingKey && !v.IsSelf {
+	if kind == tasks.KindReboot && !v.SetupPending && !v.Restricted && !v.Unverified && !v.PendingKey && !v.IsSelf {
 		return true, ""
 	}
 	return actionFits(kind, v)
@@ -623,6 +659,11 @@ func (a *app) nextTaskStart(w http.ResponseWriter, r *http.Request) {
 	host, err := db.GetHost(a.db, r.FormValue("host"))
 	if err != nil {
 		http.Error(w, "host not found", http.StatusNotFound)
+		return
+	}
+	if !host.AllowsStandardSSH() &&
+		(host.SetupMode != models.HostModeRestricted || (kind != tasks.KindScan && kind != tasks.KindApply)) {
+		http.Error(w, "Action unavailable for this host setup", http.StatusConflict)
 		return
 	}
 	if _, _, err := a.tasks.Start(kind, a.taskUser(r), []tasks.HostRef{{ID: host.ID, Name: host.Name}}); err != nil {

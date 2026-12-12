@@ -22,21 +22,37 @@
     <h1 class="formhead">{{if eq .Mode "edit"}}Edit host{{else}}Add a host{{end}}</h1>
     <p class="formsub">Patchdeck connects over SSH &mdash; agentless. Credentials are encrypted at rest.</p>
 
-    {{if eq .Mode "new"}}{{template "sshuserguide"}}{{end}}
+    {{if eq .Mode "new"}}
+    <div class="host-mode" role="group" aria-label="SSH setup mode">
+      {{if .RestrictedSelected}}<a href="/add">Standard</a>{{else}}<button type="button" aria-pressed="true">Standard</button>{{end}}
+      {{if .RestrictedSelected}}<button type="button" aria-pressed="true">Restricted</button>
+      {{else if .InstallerAvailable}}<a href="/add?mode=restricted">Restricted</a>
+      {{else}}<button type="button" disabled aria-describedby="restricted-status">Restricted</button>{{end}}
+    </div>
+    {{if not .InstallerAvailable}}<p id="restricted-status" class="formsub">Restricted requires a verified host installer.</p>{{end}}
+    {{if .InstallerAvailable}}
+    <div class="actionrow">
+      <a class="btn ghost" href="/installers/patchdeck-installer.sh" download>Download installer</a>
+      <a class="btn ghost" href="/installers/patchdeck-installer.sh.sig" download>Download signature</a>
+    </div>
+    <p class="hint">Verify the signature with the trusted release key before running the installer locally as an administrator.</p>
+    {{end}}
+    {{end}}
 
     {{if .Err}}<div class="formerr" style="margin-bottom:14px">{{.Err}}</div>{{end}}
 
     <form class="form" hx-post="{{if eq .Mode "edit"}}/hosts/{{.ID}}/edit{{else}}/hosts{{end}}" hx-target="body" hx-swap="outerHTML">
+      {{if .RestrictedEdit}}{{else if .RestrictedSelected}}<input type="hidden" name="setup_mode" value="restricted">{{else}}
       <div class="field">
         <label for="sshpaste">Paste an SSH command <span class="hint" style="font-weight:400">(optional)</span></label>
         <input id="sshpaste" placeholder="ssh 'patchdeck:web-01@warpgate.example.com' -p 2222" autocomplete="off" spellcheck="false" oninput="pdApplySSH()">
         <span class="hint">Fills in the user, address and port below &mdash; works for Warpgate <span class="mono">user:target</span> logins too.</span>
-      </div>
+      </div>{{end}}
       <div class="field">
         <label for="name">Name</label>
         <input id="name" name="name" value="{{.Name}}" placeholder="web-01" autocomplete="off" required>
       </div>
-      <div class="field">
+      {{if not .RestrictedEdit}}<div class="field">
         <label for="address">Address</label>
         <input id="address" name="address" value="{{.Address}}" placeholder="10.0.0.5 or host.example.com" autocomplete="off" required>
         <span class="hint">Hostname or IP Patchdeck can reach over SSH.</span>
@@ -45,19 +61,26 @@
         <label for="port">SSH port</label>
         <input id="port" name="port" type="number" min="1" max="65535" value="{{.Port}}" inputmode="numeric">
       </div>
+      {{if .RestrictedSelected}}
+      <div class="field">
+        <label for="host_key_pinned_fingerprint">SSH host key fingerprint</label>
+        <input id="host_key_pinned_fingerprint" name="host_key_pinned_fingerprint" value="{{.HostKeyPinned}}" placeholder="SHA256:…" required autocomplete="off" spellcheck="false">
+        <span class="hint">Use the SSH server key fingerprint verified in your administrator session.</span>
+      </div>
+      {{else}}
       <div class="field">
         <label for="ssh_user">SSH user</label>
         <input id="ssh_user" name="ssh_user" value="{{.SSHUser}}" placeholder="root or a sudo user" autocomplete="off" required oninput="pdWGHint()">
       </div>
       <div id="wg-hint" class="wghint" hidden>
         <b>Warpgate target.</b> The host key you&rsquo;ll approve is Warpgate&rsquo;s own &mdash; the same for every target. Warpgate logs in as root, so no sudo/root password is needed. Use <b>Patchdeck key</b> and add its public key to your Warpgate user.
-      </div>
+      </div>{{end}}
       <div class="field">
         <label for="auth_type">Authentication</label>
         <select id="auth_type" name="auth_type" onchange="pdAuthToggle()">
           <option value="app_key"{{if eq .AuthType "app_key"}} selected{{end}}>Patchdeck key</option>
           <option value="key"{{if eq .AuthType "key"}} selected{{end}}>SSH private key (paste)</option>
-          <option value="password"{{if eq .AuthType "password"}} selected{{end}}>Password</option>
+          {{if not .RestrictedSelected}}<option value="password"{{if eq .AuthType "password"}} selected{{end}}>Password</option>{{end}}
         </select>
       </div>
 
@@ -65,12 +88,14 @@
         <label>Patchdeck&rsquo;s public key <span class="hint" style="font-weight:400">{{.AppKeyFP}}</span></label>
         <div class="keybox" style="margin:0"><code id="pk-form">{{.AppKeyPub}}</code>
           <div class="actionrow"><button type="button" class="btn ghost" onclick="pdCopy('pk-form',this)">Copy</button></div></div>
-        <span class="hint">Add it to this host&rsquo;s <span class="mono">~/.ssh/authorized_keys</span> (or your Warpgate user). Nothing to paste here &mdash; manage and rotate it in Settings &rarr; SSH key.</span>
+        {{if .RestrictedSelected}}<span class="hint">PatchDeck includes this public key in the host declaration.</span>{{else}}
+        <span class="hint">Add it to this host&rsquo;s <span class="mono">~/.ssh/authorized_keys</span> (or your Warpgate user). Nothing to paste here &mdash; manage and rotate it in Settings &rarr; SSH key.</span>{{end}}
       </div>
 
       <div id="grp-key" class="field">
         <label for="private_key_pem">Private key (PEM)</label>
         <textarea id="private_key_pem" name="private_key_pem" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;…" autocomplete="off" spellcheck="false"></textarea>
+        {{if eq .Mode "new"}}<span class="hint">For a new key, use <code>ssh-keygen -t ecdsa -b 384 -a 100</code>. Existing supported keys still work.</span>{{end}}
         {{if eq .Mode "edit"}}<span class="hint">{{if .HasKey}}A key is stored &mdash; leave blank to keep it.{{else}}No key stored.{{end}}</span>{{end}}
         {{if .HasKey}}<label class="checkrow" style="margin-top:6px"><input type="checkbox" name="clear_private_key" value="1"><span class="ctext"><b>Clear stored key on save</b></span></label>{{end}}
         <div style="margin-top:6px">
@@ -79,7 +104,7 @@
         </div>
       </div>
 
-      <div id="grp-pw" class="field">
+      {{if not .RestrictedSelected}}<div id="grp-pw" class="field">
         <label for="password">Password</label>
         <input id="password" name="password" type="password" autocomplete="new-password" placeholder="{{if eq .Mode "edit"}}{{if .HasPassword}}stored &mdash; leave blank to keep{{else}}none stored{{end}}{{else}}SSH password{{end}}">
         {{if .HasPassword}}<label class="checkrow" style="margin-top:6px"><input type="checkbox" name="clear_password" value="1"><span class="ctext"><b>Clear stored password on save</b></span></label>{{end}}
@@ -92,13 +117,15 @@
         {{if .HasSudo}}<label class="checkrow" style="margin-top:6px"><input type="checkbox" name="clear_sudo_password" value="1"><span class="ctext"><b>Clear stored password on save</b></span></label>{{end}}
       </div>
 
-      {{if eq .Mode "new"}}
+      {{end}}
+      {{if and (eq .Mode "new") (not .RestrictedSelected)}}
       <div class="grp">
         <div class="grp-h">Host key</div>
         <p class="scard-sub" style="margin:0">Once added, you&rsquo;ll review and approve this host&rsquo;s SSH key before Patchdeck connects &mdash; a first-connection check against tampering. If the key ever changes, it pauses for re-approval.</p>
       </div>
       {{end}}
 
+      {{end}}
       <div class="grp">
         <div class="grp-h">Operation</div>
         <div class="field">
@@ -116,7 +143,7 @@
         </label>
       </div>
 
-      <button type="submit" class="btn primary block">{{if eq .Mode "edit"}}Save changes{{else}}Add host{{end}}</button>
+      <button type="submit" class="btn primary block">{{if eq .Mode "edit"}}Save changes{{else if .RestrictedSelected}}Save pending host{{else}}Add host{{end}}</button>
     </form>
   </div>
 
@@ -129,8 +156,8 @@
   </div>
   {{end}}
 </div>
-<script>
-  function pdAuthToggle(){var t=document.getElementById('auth_type').value;document.getElementById('grp-key').hidden=(t!=='key');document.getElementById('grp-pw').hidden=(t!=='password');document.getElementById('grp-app').hidden=(t!=='app_key');}
+{{if not .RestrictedEdit}}<script>
+  function pdAuthToggle(){var t=document.getElementById('auth_type').value;document.getElementById('grp-key').hidden=(t!=='key');var p=document.getElementById('grp-pw');if(p)p.hidden=(t!=='password');document.getElementById('grp-app').hidden=(t!=='app_key');}
 
   // pdSplitArgs splits a pasted command line like a POSIX shell would (quotes, backslashes).
   function pdSplitArgs(s){var out=[],cur='',q=null,has=false;
@@ -166,7 +193,7 @@
     var name=user.indexOf(':')>=0?user.slice(user.indexOf(':')+1):host.split('.')[0];
     return {user:user,host:host,port:port||22,name:name};}
 
-  function pdWGHint(){document.getElementById('wg-hint').hidden=document.getElementById('ssh_user').value.indexOf(':')<0;}
+  function pdWGHint(){var h=document.getElementById('wg-hint'),u=document.getElementById('ssh_user');if(h&&u)h.hidden=u.value.indexOf(':')<0;}
 
   function pdApplySSH(){var r=pdParseSSH(document.getElementById('sshpaste').value);if(!r)return;
     var set=function(id,v){var el=document.getElementById(id);if(el&&v!==''&&v!==undefined)el.value=v;};
@@ -176,6 +203,6 @@
     pdWGHint();}
 
   pdAuthToggle();pdWGHint();
-</script>
+</script>{{end}}
 </body>
 </html>

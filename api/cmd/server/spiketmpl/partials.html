@@ -226,19 +226,10 @@
   .grp-h{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--faint);font-family:var(--fmono)}
   .formerr{background:var(--crit-bg);color:var(--crit);border-radius:11px;padding:11px 13px;font-size:13px;font-weight:500}
   .btn.block{width:100%;justify-content:center;padding:12px 16px;font-size:15px;display:flex}
-  .sshguide{border:1px solid var(--border-2);border-radius:12px;background:var(--surface-2);margin:0 0 18px;font-size:13px;line-height:1.6;overflow:hidden}
-  .sshguide summary{cursor:pointer;padding:12px 14px;font-weight:600;color:var(--ink-2)}
-  .sshguide summary:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:8px}
-  .sshguide-body{padding:0 14px 14px;color:var(--ink-2)}
-  .sshguide p{margin:10px 0}
-  .sshguide ul{padding-left:20px;margin:10px 0}
-  .sshguide code{font-family:var(--fmono);font-size:11.5px;overflow-wrap:anywhere}
-  .sshguide-step{border-top:1px solid var(--border);margin-top:12px}
-  .sshguide-step>summary{padding:12px 0}
-  .sshguide-step-body{padding-bottom:8px}
-  .sshguide pre{max-width:100%;overflow-x:auto;border:1px solid var(--border);border-radius:8px;background:var(--surface);padding:10px;margin:10px 0 7px;white-space:pre}
-  .sshguide pre code{font-size:11px;overflow-wrap:normal}
-  .sshguide .btn{font-size:11.5px}
+  .host-mode{display:inline-flex;max-width:100%;padding:3px;margin:0 0 6px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)}
+  .host-mode button,.host-mode a{font:inherit;text-decoration:none;font-size:13px;font-weight:600;padding:6px 12px;border:0;border-radius:7px;background:transparent;color:var(--ink-2)}
+  .host-mode button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px #0002}
+  .host-mode button:disabled{color:var(--muted);opacity:.75}
   .danger-zone{border:1px solid var(--crit);border-radius:16px;padding:15px 16px;margin-top:20px}
   .danger-zone h3{font-size:13px;font-weight:600;margin:0 0 4px;color:var(--crit)}
   .danger-zone p{font-size:12.5px;color:var(--muted);margin:0 0 12px}
@@ -429,7 +420,7 @@
 
 {{define "dot"}}<span id="dot-{{.HostID}}" class="dot {{if .Connected}}dot-up{{else}}dot-down{{end}}" title="{{if .Connected}}reachable{{else}}unreachable{{end}}" aria-label="{{if .Connected}}reachable{{else}}unreachable{{end}}"></span>{{end}}
 
-{{define "card"}}<article id="card-{{.ID}}" class="card {{if .Attn}}attn{{else}}calm{{end}}" data-name="{{.Name}}" data-addr="{{.Address}}" data-tags="{{range .Tags}}{{.}} {{end}}" data-attn="{{if .Attn}}1{{else}}0{{end}}" data-updates="{{if gt .UpdateCount 0}}1{{else}}0{{end}}" data-reboot="{{if .RebootAny}}1{{else}}0{{end}}" data-restart="{{if .RestartOnly}}1{{else}}0{{end}}" data-updcount="{{.UpdateCount}}" data-seccount="{{.SecurityCount}}"{{if .Busy}} data-busy="1"{{end}}{{if .IsSelf}} data-self="1"{{end}}{{if or .Unverified .PendingKey}} data-locked="1"{{end}} data-fits="{{.Fits}}">
+{{define "card"}}<article id="card-{{.ID}}" class="card {{if .Attn}}attn{{else}}calm{{end}}" data-name="{{.Name}}" data-addr="{{.Address}}" data-tags="{{range .Tags}}{{.}} {{end}}" data-attn="{{if .Attn}}1{{else}}0{{end}}" data-updates="{{if gt .UpdateCount 0}}1{{else}}0{{end}}" data-reboot="{{if .RebootAny}}1{{else}}0{{end}}" data-restart="{{if .RestartOnly}}1{{else}}0{{end}}" data-updcount="{{.UpdateCount}}" data-seccount="{{.SecurityCount}}"{{if .Busy}} data-busy="1"{{end}}{{if .IsSelf}} data-self="1"{{end}}{{if or .Unverified .PendingKey .SetupPending}} data-locked="1"{{end}} data-fits="{{.Fits}}">
   <div class="c-top">
     <span class="host">
       {{/* A card re-rendered into its busy form keeps the dot it already has (hx-preserve) instead of
@@ -441,9 +432,9 @@
     <span class="os">{{if .OSShort}}{{.OSShort}}{{else}}{{.Address}}{{end}}</span>
   </div>
   {{if .Tags}}<div class="tags">{{range .Tags}}<span class="tag">{{.}}</span>{{end}}</div>{{end}}
-  <div class="signal">{{if or .Unverified .PendingKey}}<span class="pill warn">{{template "i-shield"}} {{if .PendingKey}}Key awaiting approval{{else}}Awaiting approval{{end}}</span>{{else}}{{template "signal" .}}{{end}}</div>
+  <div class="signal">{{if or .Unverified .PendingKey .SetupPending}}<span class="pill warn">{{template "i-shield"}} {{if .SetupPending}}Pending Setup{{else if .PendingKey}}Key awaiting approval{{else}}Awaiting approval{{end}}</span>{{else}}{{template "signal" .}}{{end}}</div>
   <div class="c-actions">
-    {{if or .Unverified .PendingKey}}<a class="btn primary" href="/hosts/{{.ID}}">Review &amp; approve</a>
+    {{if .SetupPending}}<a class="btn ghost" href="/hosts/{{.ID}}">View host</a>{{else if or .Unverified .PendingKey}}<a class="btn primary" href="/hosts/{{.ID}}">Review &amp; approve</a>
     {{else if .Busy}}<a class="btn ghost" href="/hosts/{{.ID}}">Details</a>
     {{else}}{{if gt .UpdateCount 0}}<button class="btn primary" hx-get="/hosts/{{.ID}}/apply-confirm" hx-target="#scanarea-{{.ID}}" hx-swap="innerHTML">Apply {{.UpdateCount}}</button>
     {{else}}<button class="btn primary" hx-post="/tasks" hx-vals='{"kind":"scan","host":"{{.ID}}"}' hx-target="#scanarea-{{.ID}}" hx-swap="innerHTML">Scan</button>{{end}}
@@ -453,13 +444,15 @@
   {{/* A busy host (queued or running, here or in another tab/device) loads its progress panel. */}}
   <div id="scanarea-{{.ID}}">{{if .Busy}}<div hx-get="/hosts/{{.ID}}/taskpanel" hx-trigger="load" hx-swap="outerHTML"></div>{{end}}</div>
   {{/* Markers the dashboard counts for the "… all" buttons; the server applies the same rules. */}}
-  {{if not (or .Unverified .PendingKey)}}{{if gt .UpdateCount 0}}<i hidden data-pdbulk="apply"></i>{{end}}
-  {{if and .RebootAny (not .IsSelf) (not .ExcludeFromBulk)}}<i hidden data-pdbulk="reboot"></i>{{end}}
-  {{if and .RestartOnly (not .IsSelf) (not .ExcludeFromBulk)}}<i hidden data-pdbulk="restart"></i>{{end}}{{end}}
+  {{if not (or .Unverified .PendingKey .SetupPending)}}{{if gt .UpdateCount 0}}<i hidden data-pdbulk="apply"></i>{{end}}
+  {{if and .RebootAny (not .IsSelf) (not .ExcludeFromBulk) (not .Restricted)}}<i hidden data-pdbulk="reboot"></i>{{end}}
+  {{if and .RestartOnly (not .IsSelf) (not .ExcludeFromBulk) (not .Restricted)}}<i hidden data-pdbulk="restart"></i>{{end}}{{end}}
 </article>{{end}}
 
+{{define "restrictedsetuperror"}}<p class="formerr">{{.}}</p>{{end}}
+
 {{define "applyconfirm"}}<div class="applyconfirm">
-  <p class="confirm-q">Apply <b>{{.Count}}</b> update{{if ne .Count 1}}s{{end}} to <b>{{.Name}}</b>? This runs <span class="mono">apt upgrade</span> and may restart services.</p>
+  <p class="confirm-q">Apply <b>{{.Count}}</b> update{{if ne .Count 1}}s{{end}} to <b>{{.Name}}</b>? {{if .Restricted}}This upgrades installed packages and leaves held-back packages in place. Package updates may restart their services.{{else}}This runs <span class="mono">apt upgrade</span> and may restart services.{{end}}</p>
   <div class="c-actions">
     <button class="btn danger" hx-post="/tasks" hx-vals='{"kind":"apply","host":"{{.ID}}"}' hx-target="#scanarea-{{.ID}}" hx-swap="innerHTML">Apply now</button>
     <button class="btn ghost" onclick="this.closest('.applyconfirm').remove()">Cancel</button>

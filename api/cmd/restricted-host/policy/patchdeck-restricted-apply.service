@@ -1,0 +1,10 @@
+[Unit]
+Description=PatchDeck Restricted package upgrade
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/patchdeck-restricted worker-apply
+TimeoutStartSec=90min
+UMask=0027
+PrivateTmp=yes
+ProtectHome=yes

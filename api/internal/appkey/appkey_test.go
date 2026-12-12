@@ -1,7 +1,12 @@
 package appkey
 
 import (
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
 	"database/sql"
+	"encoding/pem"
 	"strings"
 	"testing"
 
@@ -10,6 +15,7 @@ import (
 
 	"patchdeck/api/internal/crypto"
 	"patchdeck/api/internal/db"
+	"patchdeck/api/internal/models"
 )
 
 func testDB(t *testing.T) (*sql.DB, *crypto.SealBox) {
@@ -36,7 +42,7 @@ func TestOpenGeneratesOnceAndPersists(t *testing.T) {
 		t.Fatalf("first open: generated=%v err=%v", generated, err)
 	}
 	cur := s.Current()
-	if !strings.HasPrefix(cur.AuthorizedKey, "ssh-ed25519 AAAA") || !strings.HasSuffix(cur.AuthorizedKey, " "+cur.Comment()) ||
+	if !strings.HasPrefix(cur.AuthorizedKey, "ecdsa-sha2-nistp384 AAAA") || !strings.HasSuffix(cur.AuthorizedKey, " "+cur.Comment()) ||
 		!strings.HasPrefix(cur.Fingerprint, "SHA256:") || !strings.HasPrefix(cur.Comment(), "patchdeck-") {
 		t.Fatalf("key: %+v", cur)
 	}
@@ -65,7 +71,7 @@ func TestRotationFinish(t *testing.T) {
 		t.Fatalf("finish without rotation: %v", err)
 	}
 	next, err := s.StartRotation()
-	if err != nil || next.Fingerprint == old.Fingerprint {
+	if err != nil || next.Fingerprint == old.Fingerprint || next.Signer.PublicKey().Type() != ssh.KeyAlgoECDSA384 {
 		t.Fatalf("start: %v", err)
 	}
 	if _, err := s.StartRotation(); err != ErrRotating {
@@ -115,3 +121,46 @@ func TestRotationCancel(t *testing.T) {
 }
 
 func samePub(s ssh.Signer, k Key) bool { return ssh.FingerprintSHA256(s.PublicKey()) == k.Fingerprint }
+
+func TestExistingKeysKeepTheirFingerprint(t *testing.T) {
+	_, ed, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p256, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, privateKey := range map[string]any{"ed25519": ed, "p256": p256} {
+		t.Run(name, func(t *testing.T) {
+			conn, seal := testDB(t)
+			block, err := ssh.MarshalPrivateKey(privateKey, "existing")
+			if err != nil {
+				t.Fatal(err)
+			}
+			cipher, err := seal.Encrypt(pem.EncodeToMemory(block))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := db.PutAppKeyState(conn, models.AppKeyState{CurrentCipher: cipher}); err != nil {
+				t.Fatal(err)
+			}
+			signer, err := ssh.NewSignerFromKey(privateKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := ssh.FingerprintSHA256(signer.PublicKey())
+			store, generated, err := Open(conn, seal)
+			if err != nil || generated {
+				t.Fatalf("load existing: generated=%v err=%v", generated, err)
+			}
+			if got := store.Current().Fingerprint; got != want {
+				t.Fatalf("fingerprint changed: got %s want %s", got, want)
+			}
+			saved, err := db.GetAppKeyState(conn)
+			if err != nil || saved.CurrentCipher != cipher {
+				t.Fatal("existing credential was rewritten")
+			}
+		})
+	}
+}

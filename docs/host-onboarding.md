@@ -1,0 +1,82 @@
+# Host onboarding
+
+PatchDeck defaults to Standard. Existing Standard hosts keep their SSH
+credentials and package operation behavior. The optional installer supports
+Debian and Ubuntu hosts with APT and systemd. The installer uses a separate
+JSON declaration containing the profile and a single SSH public key.
+
+## Verify the installer
+
+Obtain the release public key and check its fingerprint. If you have an independently trusted copy, compare against it. Otherwise the first download relies on the authenticity of the official GitHub release. Put the key in an OpenSSH
+allowed-signers file under the `patchdeck-release` principal. Keep the file on
+the administrator’s machine and verify each downloaded version before running
+it. See [Installer signing](restricted-installer-signing.md) for the exact
+command and PatchDeck server configuration.
+
+## Standard
+
+The optional Standard profile prepares the `patchdeck` account, authorizes its
+public key, and verifies that the standard `sudo` group requires the account’s
+password. Keep your administrator session open. Select `standard` as the
+declaration’s `profile` and provide the SSH public key as `public_key` with
+`"version": 1`. The private key stays in the client or in PatchDeck’s existing
+encrypted credential field.
+
+```sh
+sudo sh patchdeck-installer.sh install-standard --dry-run < patchdeck-host.json
+sudo sh patchdeck-installer.sh install-standard --confirm < patchdeck-host.json
+sudo passwd patchdeck
+```
+
+Set a password only when one is needed for the dedicated account. Use it as the
+sudo credential in PatchDeck, then scan the host. Membership in `sudo` permits
+full administrative access. The installer leaves the host’s SSH policy in place.
+
+## Restricted
+
+1. Select **Restricted** in **Add Host** and enter the SSH host key fingerprint
+   verified in your local administrator session. Paste your private key or
+   select PatchDeck’s key. Existing Standard hosts can start the conversion
+   from their details page. Conversion suspends operations and preserves the
+   old credentials until verification succeeds.
+2. Save the pending host and download the installer, signature and host
+   declaration from its details page. Verify the signature as above.
+3. Keep your existing administrator session open. On the host, replace
+   `SOURCE_IP` with the source address the host sees for PatchDeck's SSH
+   connection. Use the dry run to review the plan before confirming it.
+
+   ```sh
+   sudo sh patchdeck-installer.sh install-restricted --dry-run SOURCE_IP < patchdeck-host.json
+   sudo sh patchdeck-installer.sh install-restricted --confirm SOURCE_IP < patchdeck-host.json
+   ```
+
+4. Select **Verify connection** in PatchDeck. Verification compares the pinned
+   SSH host key and the installed helper with the signed installer. Failed
+   verification leaves the host in **Pending Setup**. A successful conversion
+   replaces the saved credentials with the Restricted SSH key.
+5. Run **Scan** and review the plan before the first **Apply**. Restricted
+   upgrades already installed packages, preserves held-back updates, and leaves
+   reboots to the administrator. Package maintainer scripts may restart the
+   services they manage.
+
+Review existing groups, extra authorized keys, custom SSH rules or privilege
+conflicts reported by the installer before continuing. The Restricted worker
+uses the current SSH listener, a fixed command dispatcher, and two systemd units.
+
+## Remove host onboarding
+
+Use the same verified installer version as the original installation. Review the
+plan and wait for any active run or service-account session to finish before
+confirming removal.
+
+```sh
+sudo sh patchdeck-installer.sh uninstall-restricted --dry-run
+sudo sh patchdeck-installer.sh uninstall-restricted --confirm
+```
+
+For a Standard installation, use `uninstall-standard` with the same flags.
+Restricted uninstall asks for `--restore-sudo` when the original account had
+broad `sudo` group membership. Confirm that restoration only after reviewing
+the plan. Review any data or settings the installer reports as changed before
+retrying. Use host snapshots or package recovery procedures if you need to
+revert package upgrades.

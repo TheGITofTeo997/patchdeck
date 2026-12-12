@@ -1,4 +1,4 @@
-// Package appkey owns Patchdeck's own SSH keypair: an Ed25519 key generated on first start,
+// Package appkey owns Patchdeck's own SSH keypair: an ECDSA P-384 key generated on first start,
 // stored encrypted with the master key, and offered to hosts whose auth type is "app_key".
 //
 // Rotation is two-phase so no host is locked out: StartRotation creates a NEXT key and from
@@ -8,7 +8,8 @@
 package appkey
 
 import (
-	"crypto/ed25519"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"database/sql"
 	"encoding/pem"
@@ -33,7 +34,7 @@ var (
 // Key is one keypair as the rest of the app sees it. The private half lives only inside Signer.
 type Key struct {
 	Signer        ssh.Signer
-	AuthorizedKey string // "ssh-ed25519 AAAA… patchdeck-20261026T153012Z", ready for authorized_keys
+	AuthorizedKey string // OpenSSH authorized_keys entry with a rotation comment.
 	Fingerprint   string // "SHA256:…"
 	Created       time.Time
 }
@@ -87,7 +88,7 @@ func Open(conn *sql.DB, seal *crypto.SealBox) (s *Store, generated bool, err err
 }
 
 func (s *Store) generate(now time.Time) (Key, string, error) {
-	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	priv, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		return Key{}, "", err
 	}

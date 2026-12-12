@@ -101,6 +101,9 @@ func (c *Client) authMethods(host models.Host, sec secretBlob) ([]ssh.AuthMethod
 // dial opens a fresh SSH connection with the given auth, mapping errors to friendly ones
 // (a HostKeyError passes through untouched).
 func (c *Client) dial(host models.Host, auth []ssh.AuthMethod) (*ssh.Client, error) {
+	if !host.AllowsStandardSSH() {
+		return nil, errRestrictedSetup
+	}
 	cfg := &ssh.ClientConfig{User: host.SSHUser, Auth: auth, HostKeyCallback: c.verifyingHostKeyCallback(host), Timeout: c.timeout}
 	cli, err := ssh.Dial("tcp", net.JoinHostPort(host.Address, strconv.Itoa(host.Port)), cfg)
 	if err != nil {
@@ -115,6 +118,9 @@ func (c *Client) dial(host models.Host, auth []ssh.AuthMethod) (*ssh.Client, err
 
 // acquire returns a live pooled connection for host (cached reports reuse), dialing if needed.
 func (c *Client) acquire(host models.Host, sec secretBlob) (pc *pooledConn, cached bool, err error) {
+	if !host.AllowsStandardSSH() {
+		return nil, false, errRestrictedSetup
+	}
 	auth, signers, err := c.authMethods(host, sec)
 	if err != nil {
 		return nil, false, err

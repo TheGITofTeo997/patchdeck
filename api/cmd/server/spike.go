@@ -53,6 +53,7 @@ func isSecuritySource(source string) bool { return models.IsSecuritySource(sourc
 
 // nextHostView is the per-host summary a dashboard card renders — signal at rest.
 type nextHostView struct {
+	SetupPending, Restricted   bool
 	ID, Name, Address          string
 	HasScan                    bool
 	UpdateCount, SecurityCount int
@@ -102,7 +103,7 @@ type nextHostView struct {
 // needsAttention: anything actionable at rest — a key to approve, updates, a reboot, a restart,
 // or a service that stopped after Patchdeck's apply or restart.
 func needsAttention(v nextHostView) bool {
-	return v.PendingKey || v.Unverified || len(v.Stopped) > 0 ||
+	return v.SetupPending || v.PendingKey || v.Unverified || len(v.Stopped) > 0 ||
 		(v.HasScan && (v.UpdateCount > 0 || v.NeedsReboot || v.RestartCount > 0))
 }
 
@@ -172,6 +173,8 @@ func shortOS(name, version string) string {
 
 func deriveState(v nextHostView) string {
 	switch {
+	case v.SetupPending:
+		return "attention"
 	case v.PendingKey:
 		return "attention" // a captured host key needs approval before anything else
 	case v.Unverified:
@@ -237,6 +240,8 @@ func (a *app) nextHostViews() ([]nextHostView, error) {
 // verification state (unverified = no trusted key yet / awaiting first-connection approval;
 // keyChanged = a rotated key is pending operator approval).
 func setHostMeta(v *nextHostView, h models.Host) {
+	v.Restricted = h.SetupMode == models.HostModeRestricted
+	v.SetupPending = !h.AllowsStandardSSH() && !v.Restricted
 	v.Tags = h.Tags
 	v.ExcludeFromBulk = h.ExcludeFromBulk
 	// Approval-required = pinned trust mode with no trusted key yet (new /next hosts start
@@ -395,13 +400,13 @@ func buildSummary(views []nextHostView) (nextSummary, []nextHostView, []nextHost
 		s.Total++
 		s.Updates += v.UpdateCount
 		s.Security += v.SecurityCount
-		if v.RebootAny {
+		if !v.SetupPending && !v.Restricted && v.RebootAny {
 			if v.IsSelf || v.ExcludeFromBulk {
 				s.RebootExcluded++
 			} else {
 				s.RebootHosts++
 			}
-		} else if v.RestartOnly && !v.IsSelf && !v.ExcludeFromBulk {
+		} else if !v.SetupPending && !v.Restricted && v.RestartOnly && !v.IsSelf && !v.ExcludeFromBulk {
 			// Match "Reboot all": the self-host and operator-protected hosts are never swept by a
 			// fleet-wide action (they still show a restart chip and can be restarted individually).
 			s.RestartHosts++
@@ -458,7 +463,9 @@ func (a *app) nextDetail(w http.ResponseWriter, r *http.Request) {
 	v.StoppedMsg, v.StoppedErr = a.takeStoppedNote(id)
 	host, _ := db.GetHost(a.db, id)
 	prefs, _ := db.GetHostNotificationPrefs(a.db, id)
-	a.renderNext(w, "detail.html", map[string]any{"V": v, "Snap": snap, "Host": host, "Prefs": prefs})
+	a.renderNext(w, "detail.html", map[string]any{"V": v, "Snap": snap, "Host": host, "Prefs": prefs,
+		"InstallerAvailable": a.hostInstaller != nil,
+		"CanBeginRestricted": a.hostInstaller != nil && host.AllowsStandardSSH() && host.HostKeyPending == ""})
 }
 
 func (a *app) nextCard(w http.ResponseWriter, r *http.Request) {
@@ -513,7 +520,12 @@ func (a *app) nextApplyConfirm(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "host not found", http.StatusNotFound)
 		return
 	}
+	if v.SetupPending {
+		http.Error(w, "Restricted setup is pending", http.StatusConflict)
+		return
+	}
 	a.renderNext(w, "applyconfirm", map[string]any{
-		"ID": v.ID, "Name": v.Name, "Count": v.UpdateCount, "Ctx": r.URL.Query().Get("ctx"),
+		"Restricted": v.Restricted,
+		"ID":         v.ID, "Name": v.Name, "Count": v.UpdateCount, "Ctx": r.URL.Query().Get("ctx"),
 	})
 }

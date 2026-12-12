@@ -14,7 +14,19 @@ type User struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
+const (
+	HostModeStandard          = "standard"
+	HostModeRestrictedPending = "restricted_pending"
+	HostModeRestricted        = "restricted"
+)
+
+// AllowsStandardSSH denies unknown and future modes as well as pending setup.
+func (h Host) AllowsStandardSSH() bool {
+	return h.SetupMode == "" || h.SetupMode == HostModeStandard
+}
+
 type Host struct {
+	SetupMode             string                `json:"setup_mode"`
 	ID                    string                `json:"id"`
 	Name                  string                `json:"name"`
 	Address               string                `json:"address"`

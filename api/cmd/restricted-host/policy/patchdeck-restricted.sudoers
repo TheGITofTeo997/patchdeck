@@ -1,0 +1,2 @@
+Defaults:patchdeck !rootpw, !targetpw, !runaspw, env_reset
+patchdeck ALL=(root) NOPASSWD: /usr/bin/systemctl start patchdeck-restricted-scan.service, /usr/bin/systemctl start patchdeck-restricted-apply.service
