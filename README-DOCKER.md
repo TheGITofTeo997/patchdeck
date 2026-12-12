@@ -1,4 +1,4 @@
-# PatchDeck 2.14.0 - Docker on AMD64 and ARM64
+# PatchDeck 2.14.1 - Docker on AMD64 and ARM64
 
 Use the same `docker-compose.yml` on AMD64 servers and 64-bit ARM64 Raspberry Pi.
 Docker builds the native image for the host, without a fixed `platform` setting.

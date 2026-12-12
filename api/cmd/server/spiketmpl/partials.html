@@ -149,6 +149,9 @@
   .conntext{color:var(--muted);font-family:var(--fmono);font-size:11.5px}
   .conntext.down{color:var(--crit)}
   .btn-xs{padding:4px 11px;font-size:11.5px;margin-left:auto}
+  .source-ip{margin:10px 0;color:var(--ink-2);font-size:13px}
+  .source-ip summary{cursor:pointer;font-weight:600}
+  .setup-command.mono{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;padding:10px 12px;margin:8px 0;font-size:12px;line-height:1.55;color:var(--ink)}
   .dhead{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px 17px;box-shadow:var(--card-shadow);margin-bottom:8px}
   .dtitle{font-size:23px;font-weight:700;letter-spacing:-.02em;margin:2px 0 4px;display:flex;align-items:center;gap:11px}
   .dsub{font-family:var(--fmono);font-size:12px;color:var(--muted);margin-bottom:6px}
@@ -214,6 +217,10 @@
   .field input,.field select,.field textarea{font-family:var(--fsans);font-size:14.5px;color:var(--ink);background:var(--surface);border:1px solid var(--border-2);border-radius:11px;padding:11px 12px;width:100%;outline:none;transition:border-color .15s;-webkit-appearance:none;appearance:none}
   .field input:focus,.field select:focus,.field textarea:focus{border-color:var(--accent)}
   .field textarea{font-family:var(--fmono);font-size:12px;min-height:118px;resize:vertical}
+  #conversion-key{color-scheme:light}
+  #conversion-key option{background:var(--surface);color:var(--ink)}
+  :root[data-theme="dark"] #conversion-key{color-scheme:dark}
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #conversion-key{color-scheme:dark}}
   .field select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23697781' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px}
   .checkrow{display:flex;align-items:center;gap:10px;cursor:pointer}
   .checkrow input{width:18px;height:18px;accent-color:var(--accent);flex:none}
@@ -428,6 +435,7 @@
            refreshed when the action finishes re-checks, so the dot stays current (e.g. after a reboot). */}}
       <span id="dot-{{.ID}}" class="dot dot-checking"{{if .Busy}} hx-preserve="true"{{end}} hx-get="/hosts/{{.ID}}/dot" hx-trigger="load" hx-swap="outerHTML" aria-label="checking connectivity"></span>
       <a class="hn" href="/hosts/{{.ID}}">{{.Name}}</a>
+      {{if and .Restricted (not (or .SetupPending .Unverified .PendingKey))}}<span role="img" aria-label="Restricted mode" title="Restricted mode">{{template "i-lock"}}</span>{{end}}
     </span>
     <span class="os">{{if .OSShort}}{{.OSShort}}{{else}}{{.Address}}{{end}}</span>
   </div>

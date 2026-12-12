@@ -13,6 +13,7 @@
 {{template "themeinit"}}
 {{template "logscroll"}}
 {{template "tasksjs"}}
+{{template "copyjs"}}
 {{template "styles"}}
 </head>
 <body data-pdpage="detail" data-pdhost="{{.V.ID}}"{{if .V.Busy}} data-pdbusy="1"{{end}}>
@@ -35,8 +36,10 @@
       <a class="btn ghost" href="/installers/patchdeck-installer.sh.sig" download>Download signature</a>
       <a class="btn ghost" href="/hosts/{{.V.ID}}/restricted-declaration.json" download>Download host declaration</a>
     </div>
-    <p class="hint">Verify the installer signature with your trusted release key. Then run the dry run in a local administrator session, using the IP the host sees for PatchDeck&rsquo;s SSH connection.</p>
-    <pre class="mono">sudo sh patchdeck-installer.sh install-restricted --dry-run SOURCE_IP &lt; patchdeck-host.json</pre>
+    <p class="hint">Verify the installer signature with your trusted release key. In a local administrator session on the managed host, replace <code>SOURCE_IP</code> with PatchDeck&rsquo;s SSH source IP. This checks SSH policy without pinning the IP. No tunnel needed.</p>
+    {{template "source-ip-help"}}
+    <pre class="mono setup-command" id="dry-run-command">sudo sh patchdeck-installer.sh install-restricted --dry-run SOURCE_IP &lt; patchdeck-host.json</pre>
+    <button type="button" class="btn ghost" onclick="pdCopy('dry-run-command',this)">Copy dry run</button>
     <p class="hint">Review the plan before repeating the command with <code>--confirm</code>.</p>
     <button class="btn primary" hx-post="/hosts/{{.V.ID}}/restricted/verify" hx-target="#restricted-setup-result">Verify connection</button>
     <div id="restricted-setup-result" role="status" aria-live="polite"></div>
@@ -59,13 +62,16 @@
   <details>
     <summary class="section-h">Set up Restricted SSH</summary>
     <p class="hint">Operations pause until the installer has configured the <code>patchdeck</code> account and verification succeeds. Your saved sudo password is cleared after verification.</p>
+    {{template "source-ip-help"}}
     <form class="form" hx-post="/hosts/{{.V.ID}}/restricted/begin" hx-target="#conversion-result" hx-confirm="Pause operations and begin Restricted setup for this host?">
-      <label for="conversion-key">SSH key</label>
-      <select id="conversion-key" name="conversion_key" onchange="document.getElementById('conversion-import').hidden=this.value!=='key'">
-        {{if eq .Host.AuthType "key"}}<option value="existing">Reuse this host’s SSH key</option>{{end}}
-        <option value="app_key">Use PatchDeck’s SSH key</option>
-        <option value="key">Import an SSH private key</option>
-      </select>
+      <div class="field">
+        <label for="conversion-key">SSH key</label>
+        <select id="conversion-key" name="conversion_key" onchange="document.getElementById('conversion-import').hidden=this.value!=='key'">
+          {{if eq .Host.AuthType "key"}}<option value="existing">Reuse this host’s SSH key</option>{{end}}
+          <option value="app_key">Use PatchDeck’s SSH key</option>
+          <option value="key">Import an SSH private key</option>
+        </select>
+      </div>
       <div id="conversion-import" class="field" hidden>
         <label for="conversion-private">SSH private key</label>
         <textarea id="conversion-private" name="private_key_pem" autocomplete="off" spellcheck="false"></textarea>
@@ -180,3 +186,11 @@
 </div>
 </body>
 </html>
+{{define "source-ip-help"}}
+    <details class="source-ip">
+      <summary>Find the SSH source IP</summary>
+      <p class="hint">Run on the managed host. Use the IP after <code>from</code>, not the port, in a recent login you can match to PatchDeck. If none matches, don&rsquo;t guess.</p>
+      <pre class="mono setup-command" id="source-command">sudo journalctl -u ssh --no-pager | grep -E 'Accepted .* for patchdeck from ' | tail -5</pre>
+      <button type="button" class="btn ghost" onclick="pdCopy('source-command',this)">Copy lookup</button>
+    </details>
+{{end}}

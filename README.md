@@ -98,7 +98,7 @@ git clone https://github.com/TheGITofTeo997/patchdeck.git
 cd patchdeck
 ```
 
-Alternatively, download [`releases/patchdeck-2.14.0-docker.zip`](releases/patchdeck-2.14.0-docker.zip),
+Alternatively, download [`releases/patchdeck-2.14.1-docker.zip`](releases/patchdeck-2.14.1-docker.zip),
 extract it, and enter the `patchdeck-docker` directory. The ZIP contains the full
 Docker build context, not a prebuilt image. The remaining steps are identical.
 Only the latest Docker source ZIP is kept in `releases/`; older ZIPs remain
