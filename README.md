@@ -11,6 +11,8 @@
 
 <p align="center">
   <a href="#installation">Installation</a> ·
+  <a href="#host-onboarding-standard-or-restricted">Host onboarding</a> ·
+  <a href="#telegram-notifications">Telegram</a> ·
   <a href="#configuration">Configuration</a> ·
   <a href="#updating">Updating</a> ·
   <a href="README-DOCKER.md">Docker guide</a>
@@ -24,16 +26,16 @@ needs to be installed on managed hosts.
 
 This repository, [TheGITofTeo997/patchdeck](https://github.com/TheGITofTeo997/patchdeck),
 is based on [roydufek's original project](https://github.com/roydufek/patchdeck).
-This fork adapts Docker deployment for local builds on **AMD64 and ARM64**,
-including Raspberry Pi running a 64-bit operating system.
+This fork supports both ready-to-run Docker images and local builds on **AMD64
+and ARM64**, including Raspberry Pi with a 64-bit operating system.
 
 ## Features
 
-- Scan for updates and apply them using `apt-get dist-upgrade`.
+- Scan and patch managed hosts in Standard or Restricted mode.
 - Run operations on individual hosts or groups with live output.
 - Detect pending reboots and services that need restarting.
 - Schedule scans and updates.
-- Organize hosts with tags and filters; review activity and receive notifications.
+- Organize hosts with tags and filters, review activity, and receive fleet digests.
 - Authenticate over SSH with PatchDeck's own key, an imported key, or a password.
 - Approve SSH host keys before establishing trusted connections.
 - Sign in locally with optional TOTP, or use OIDC SSO and API tokens.
@@ -42,25 +44,16 @@ including Raspberry Pi running a 64-bit operating system.
 Add each VM or LXC container as a separate host: patching a Proxmox node does not
 automatically update its guests.
 
-## Docker: one Compose file for AMD64 and ARM64
+## Docker: AMD64 and ARM64
 
-The repository includes a single [`docker-compose.yml`](docker-compose.yml).
-Docker builds an image for the architecture of the machine running the build.
-You do not need a different Compose file for Raspberry Pi.
+Pull the prebuilt [Docker Hub image](https://hub.docker.com/r/theaccountofteo997/patchdeck/tags)
+for a quick install. Use `theaccountofteo997/patchdeck:latest` for the current
+release or pin `theaccountofteo997/patchdeck:2.14.2` for a fixed version. Docker
+selects AMD64 or ARM64 automatically.
 
-GitHub source: [TheGITofTeo997/patchdeck](https://github.com/TheGITofTeo997/patchdeck).
-Docker Hub image: `theaccountofteo997/patchdeck:latest`.
-
-The image name used by Compose is:
-
-```text
-theaccountofteo997/patchdeck:latest
-```
-
-Compose uses `build` and `pull_policy: build`, so users build the image from the
-local source tree. The image name does not require an existing Docker Hub image.
-This repository has no GitHub Actions or Forgejo workflows that automatically
-build or publish images.
+The checked-in [Compose file](docker-compose.yml) defaults to a source build.
+For Docker Hub, keep `image:` and remove `pull_policy: build` and the entire
+`build:` block. The rest of the Compose file works for either path.
 
 ### Build toolchain
 
@@ -73,9 +66,9 @@ an existing container does not update its compiled binary.
 ## Requirements
 
 - An **AMD64** or **ARM64** Linux host.
-- Docker Engine **25 or later**, an up-to-date Docker Compose v2 plugin, and Buildx.
-- Git to clone the repository and OpenSSL to generate the initial secret.
-- Internet access during the build to download base images and Go dependencies.
+- Docker Engine **25 or later** and Docker Compose v2. Buildx is needed for local image builds only.
+- OpenSSL to generate the initial secret; Git is optional.
+- Internet access for the Docker Hub pull or source build.
 - SSH access to managed hosts, with sufficient privileges to install updates.
 
 Raspberry Pi requires a 64-bit kernel and userspace. Check them with:
@@ -91,18 +84,17 @@ Go and Node.js do not need to be installed on the host: compilation runs in Dock
 
 ## Installation
 
-### 1. Get the source
+### 1. Choose Docker Hub or a local build
 
-```bash
-git clone https://github.com/TheGITofTeo997/patchdeck.git
-cd patchdeck
-```
+**Docker Hub (recommended):** Download [docker-compose.yml](https://raw.githubusercontent.com/TheGITofTeo997/patchdeck/main/docker-compose.yml)
+into your deployment directory. Under `services.patchdeck`, remove `pull_policy: build`
+and all of `build:`, including `context:` and `dockerfile:`. Keep the `image:`,
+environment and volume settings.
 
-Alternatively, download [`releases/patchdeck-2.14.2-docker.zip`](releases/patchdeck-2.14.2-docker.zip),
-extract it, and enter the `patchdeck-docker` directory. The ZIP contains the full
-Docker build context, not a prebuilt image. The remaining steps are identical.
-Only the latest Docker source ZIP is kept in `releases/`; older ZIPs remain
-available in Git history.
+**Local build:** Clone this repository and enter it, or extract the
+[Docker source ZIP](releases/patchdeck-2.14.2-docker.zip) and enter `patchdeck-docker`.
+The ZIP contains build sources, not a prebuilt image. Only the latest ZIP is
+kept in `releases/`; earlier archives remain in Git history.
 
 ### 2. Create your configuration
 
@@ -124,25 +116,47 @@ Keep `PATCHDECK_MASTER_KEY` safe: it is required to decrypt stored credentials.
 When migrating an existing database, reuse its original master key.
 Change `TZ` to your preferred IANA time zone if needed.
 
-### 3. Build and start
+### 3. Start the service
+
+For the Docker Hub image:
 
 ```bash
 docker compose config --quiet
-docker compose up -d --build
+docker compose pull patchdeck
+docker compose up -d --no-build patchdeck
 docker compose ps
-docker compose logs --tail=100
 ```
 
-The first build may take several minutes, especially on Raspberry Pi.
+For a local build, run `docker compose up -d --build patchdeck` instead of the
+pull and start commands above.
 
 ### 4. Open the dashboard
 
 Visit **`https://YOUR_SERVER_IP:6070`** and create the first administrator account.
 The initial certificate is self-signed, so your browser will display a warning.
 
-Add hosts from the dashboard. To use PatchDeck's generated key, copy its public
-key from **Settings → SSH key** into the remote user's `authorized_keys` file,
-then verify and approve the host fingerprint.
+## Host onboarding: Standard or Restricted
+
+| Mode | How it works |
+| --- | --- |
+| **Standard** (default) | Uses the configured SSH credentials and sudo privileges. Patching uses `apt-get dist-upgrade`. |
+| **Restricted** (per host) | Uses an SSH key and a signed host installer. No sudo password is needed. The dedicated account cannot open a shell or use general-purpose sudo. PatchDeck can scan and upgrade already installed packages with `apt-get upgrade` through two fixed systemd units. Reboots remain manual. |
+
+Select the mode when adding a host, or start a Restricted conversion from the
+details page of an existing Standard host. Verify the SSH host key, follow the
+[signed installer guide](docs/host-onboarding.md), then select **Verify connection**.
+A host in **Pending Setup** does not run patch jobs. Verified Restricted hosts
+show a lock in the dashboard. The source IP requested by the installer is used
+for setup verification, not to create an IP allowlist.
+
+For manual Standard setup with an app-generated key, copy the public key from
+**Settings → SSH key** to the remote user's `authorized_keys`, then verify and
+approve the host fingerprint.
+
+Use **Cancel Restricted setup** to return an existing pending conversion to
+Standard without losing its credentials or history, or to discard a new
+pending host. If you already installed the policy on the host, revert it there
+first. Cancelling in the dashboard does not change the remote machine.
 
 ## SSH keys
 
@@ -232,6 +246,28 @@ The test button reports known Telegram errors with actionable hints without
 echoing tokens or raw API responses. HTTP 400 alone does not identify the cause:
 check the chat ID, bot access, and topic ID based on the displayed hint.
 
+### Fleet digest
+
+Choose **Digest** in **Settings → Notifications** for a consolidated
+Telegram update. It groups hosts, shows update and security totals, and lists
+all available package names. When it includes a host from a saved scan, its
+scan time is shown; the digest does not start another scan. Long digests split
+into numbered parts. **Per-host** delivery is still available.
+
+Example:
+
+```text
+📋 PatchDeck
+📦 3 updates on 2 hosts
+🛡 1 security
+
+🖥️ dns-pi · 2 updates · 1 security
+curl, openssh-server
+
+🖥️ build-vm · 1 update
+git
+```
+
 ## Two-factor authentication
 
 Open **Settings → Two-factor authentication**, select **Set up 2FA**, and scan
@@ -266,17 +302,26 @@ environment; static checks do not replace runtime tests.
 
 ## Updating
 
-Back up `.env` and `data/` before updating the source and rebuilding:
+Back up `.env` and the directory mounted at `/data` before updating. Keep the
+same master key and any existing read-only onboarding mount.
+
+**Docker Hub:** If you pinned a version, change the image tag in Compose first.
+From the existing deployment directory, run:
 
 ```bash
-git pull --ff-only
-docker compose build --pull
-docker compose up -d --no-build --pull never
+docker compose pull patchdeck
+docker compose up -d --no-build patchdeck
 docker compose ps
 ```
 
-If you use the ZIP, extract the updated files while keeping your existing `.env`
-and `data/`, then run the same Docker commands. Do not regenerate the master key.
+**Local build:** Update the source with `git pull --ff-only` or extract the new
+source ZIP. Keep your configuration and data, then run:
+
+```bash
+docker compose build --pull patchdeck
+docker compose up -d --no-build --pull never patchdeck
+docker compose ps
+```
 
 ## Backups and credentials
 
@@ -299,7 +344,7 @@ server running the application: PatchDeck must be able to decrypt them to connec
 
 Original application: [roydufek/patchdeck](https://github.com/roydufek/patchdeck).
 This fork adapts Docker deployment and documentation for
-`TheGITofTeo997/patchdeck`, with one Compose file and local AMD64/ARM64 builds.
+`TheGITofTeo997/patchdeck`, with one Compose file for AMD64/ARM64 pulls and local builds.
 
 Distributed under the [MIT license](LICENSE). The original author's copyright
 notices are preserved in the license file.
