@@ -8,7 +8,7 @@
 <title>{{.V.Name}} · Patchdeck</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <script src="/assets/htmx.min.js"></script>
 {{template "themeinit"}}
 {{template "logscroll"}}
@@ -17,6 +17,7 @@
 {{template "styles"}}
 </head>
 <body data-pdpage="detail" data-pdhost="{{.V.ID}}"{{if .V.Busy}} data-pdbusy="1"{{end}}>
+{{template "sidebar" "dash"}}
 <div class="app">
   <div class="detail-top">
     <a class="back-btn" href="/"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg> All hosts</a>

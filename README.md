@@ -44,6 +44,27 @@ and ARM64**, including Raspberry Pi with a 64-bit operating system.
 Add each VM or LXC container as a separate host: patching a Proxmox node does not
 automatically update its guests.
 
+## Interface
+
+The dashboard opens on the whole fleet: a sidebar for Fleet, Activity, Schedules
+and Settings, one summary strip (fleet health, pending and security updates,
+reboots and restarts) and a single host list with columns for system, status and
+last scan. Hosts that need attention are grouped first. The look is frosted glass
+over a soft teal light, in a light and a dark theme, and it works on phones.
+
+| Light theme | Selecting hosts for a bulk action |
+|---|---|
+| ![Dashboard, light theme](docs/screenshots/dashboard-light-desktop.png) | ![Selecting hosts](docs/screenshots/dashboard-select-dark-desktop.png) |
+| **Host detail** | **Schedules** |
+| ![Host detail](docs/screenshots/host-detail-dark-desktop.png) | ![Schedules](docs/screenshots/schedules-dark-desktop.png) |
+| **Activity** | **Settings** |
+| ![Activity](docs/screenshots/activity-dark-desktop.png) | ![Settings](docs/screenshots/settings-dark-desktop.png) |
+
+<p align="center">
+  <img src="docs/screenshots/dashboard-dark-mobile.png" alt="Dashboard on a phone" width="260" />
+  <img src="docs/screenshots/host-detail-light-mobile.png" alt="Host detail on a phone" width="260" />
+</p>
+
 ## Docker: AMD64 and ARM64
 
 Pull the prebuilt [Docker Hub image](https://hub.docker.com/r/theaccountofteo997/patchdeck/tags)
