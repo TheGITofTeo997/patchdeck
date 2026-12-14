@@ -23,6 +23,7 @@ import (
 // hostFormView carries the values a host add/edit form renders. Secrets are never
 // prefilled (write-only): a blank secret on edit keeps the stored one.
 type hostFormView struct {
+	CustomIcon                                         hostIconPanel
 	Icon                                               string
 	Mode                                               string // "new" | "edit"
 	ID, Name, Address                                  string
@@ -244,8 +245,11 @@ func (a *app) nextHostEdit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "host not found", http.StatusNotFound)
 		return
 	}
+	iconPanel := hostIconPanel{ID: host.ID, HasIcon: host.HasCustomIcon, Token: hostIconToken(r, host.ID)}
 	if !host.AllowsStandardSSH() {
-		a.renderHostForm(w, restrictedEditView(host))
+		v := restrictedEditView(host)
+		v.CustomIcon = iconPanel
+		a.renderHostForm(w, v)
 		return
 	}
 	mode := strings.TrimSpace(host.HostKeyTrustMode)
@@ -254,7 +258,7 @@ func (a *app) nextHostEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	stored, _ := decodeHostSecrets(a.secrets, host.SecretCipher)
 	a.renderHostForm(w, withStored(hostFormView{
-		Mode: "edit", ID: host.ID, Name: host.Name, Address: host.Address, Port: host.Port, Icon: host.Icon,
+		Mode: "edit", ID: host.ID, Name: host.Name, Address: host.Address, Port: host.Port, Icon: host.Icon, CustomIcon: iconPanel,
 		SSHUser: host.SSHUser, AuthType: host.AuthType, HostKeyTrustMode: mode, HostKeyPinned: host.HostKeyPinned,
 		Tags: strings.Join(host.Tags, ", "), ChecksEnabled: host.ChecksEnabled, SkipScheduledApply: host.SkipScheduledApply,
 	}, stored))
@@ -290,6 +294,7 @@ func (a *app) nextHostUpdate(w http.ResponseWriter, r *http.Request) {
 	if !existing.AllowsStandardSSH() {
 		view := restrictedEditView(existing)
 		view.Icon = selectedIcon
+		view.CustomIcon = hostIconPanel{ID: id, HasIcon: existing.HasCustomIcon, Token: hostIconToken(r, id)}
 		name := strings.TrimSpace(r.PostForm.Get("name"))
 		tags, checks, skip := splitTags(r.PostForm.Get("tags")), formChecks(r), formSkip(r)
 		if name == "" {
@@ -309,6 +314,7 @@ func (a *app) nextHostUpdate(w http.ResponseWriter, r *http.Request) {
 	editView := func(message string) hostFormView {
 		v := formViewFromReq("edit", id, req, checks, skip, message)
 		v.Icon = selectedIcon
+		v.CustomIcon = hostIconPanel{ID: id, HasIcon: existing.HasCustomIcon, Token: hostIconToken(r, id)}
 		return v
 	}
 	req.Name = strings.TrimSpace(req.Name)

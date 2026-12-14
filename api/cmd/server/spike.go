@@ -55,6 +55,7 @@ func isSecuritySource(source string) bool { return models.IsSecuritySource(sourc
 
 // nextHostView is the per-host summary a dashboard card renders — signal at rest.
 type nextHostView struct {
+	HasCustomIcon              bool
 	Icon                       string
 	SetupPending, Restricted   bool
 	ID, Name, Address          string
@@ -226,7 +227,7 @@ func (a *app) nextHostViews() ([]nextHostView, error) {
 	stopped, _ := db.ListStoppedUnits(a.db)
 	out := make([]nextHostView, 0, len(hosts))
 	for _, h := range hosts {
-		v := nextHostView{ID: h.ID, Name: h.Name, Address: h.Address, Icon: h.Icon}
+		v := nextHostView{ID: h.ID, Name: h.Name, Address: h.Address, Icon: h.Icon, HasCustomIcon: h.HasCustomIcon}
 		setHostMeta(&v, h)
 		if s, ok := byID[h.ID]; ok {
 			fillFromSnapshot(&v, s)
@@ -261,7 +262,7 @@ func (a *app) nextHostView(id string) (nextHostView, models.ScanSnapshot, error)
 	if err != nil {
 		return nextHostView{}, models.ScanSnapshot{}, err
 	}
-	v := nextHostView{ID: h.ID, Name: h.Name, Address: h.Address, Icon: h.Icon}
+	v := nextHostView{ID: h.ID, Name: h.Name, Address: h.Address, Icon: h.Icon, HasCustomIcon: h.HasCustomIcon}
 	setHostMeta(&v, h)
 	var snap models.ScanSnapshot
 	snaps, _ := db.ListScanSnapshots(a.db)
@@ -349,8 +350,8 @@ func (a *app) nextManifest(w http.ResponseWriter, r *http.Request) {
 
 const webManifest = `{
   "id": "/",
-  "name": "Patchdeck",
-  "short_name": "Patchdeck",
+  "name": "PatchDeck",
+  "short_name": "PatchDeck",
   "description": "Agentless patch management for Debian and Ubuntu hosts",
   "start_url": "/",
   "scope": "/",

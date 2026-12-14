@@ -54,12 +54,12 @@
         <input id="name" name="name" value="{{.Name}}" placeholder="web-01" autocomplete="off" required>
       </div>
       {{if eq .Mode "edit"}}<div class="field">
-        <label for="host_icon">Host icon</label>
+        <label for="host_icon">Preset icon</label>
         <select id="host_icon" name="host_icon">
           <option value=""{{if not .Icon}} selected{{end}}>No icon</option>
           {{range hostIcons}}<option value="{{.ID}}"{{if eq $.Icon .ID}} selected{{end}}>{{.Glyph}} {{.Label}}</option>{{end}}
         </select>
-        <span class="hint">Shown beside this host on the dashboard.</span>
+        <span class="hint">Used beside this host when no custom image is uploaded.</span>
       </div>{{end}}
       {{if not .RestrictedEdit}}<div class="field">
         <label for="address">Address</label>
@@ -157,6 +157,7 @@
   </div>
 
   {{if eq .Mode "edit"}}
+  {{if .CustomIcon.Token}}{{template "host-icon-panel" .CustomIcon}}{{end}}
   <div class="danger-zone">
     <h3>Delete host</h3>
     <p>Remove {{.Name}} and its stored credentials and scan history.</p>

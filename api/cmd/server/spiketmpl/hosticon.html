@@ -1,0 +1,16 @@
+{{define "host-icon-panel"}}
+<section class="formcard" id="host-icon-panel" aria-label="Custom host icon">
+  <h2 class="formhead">Custom host icon</h2>
+  {{if .Message}}<p class="{{if .Failed}}formerr{{else}}hint{{end}}" role="{{if .Failed}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
+  {{if .HasIcon}}<p><img src="/hosts/{{.ID}}/icon.png" width="40" height="40" alt="Current custom host icon"></p>{{end}}
+  <form class="form" method="post" action="/hosts/{{.ID}}/icon/upload" enctype="multipart/form-data" hx-post="/hosts/{{.ID}}/icon/upload" hx-encoding="multipart/form-data" hx-target="#host-icon-panel" hx-swap="outerHTML">
+    <input type="hidden" name="icon_token" value="{{.Token}}">
+    <div class="field"><label for="host_icon_file">Image</label><input id="host_icon_file" name="image" type="file" accept="image/png,image/jpeg" required aria-describedby="host-icon-help"><span class="hint" id="host-icon-help">PNG or JPEG, up to 1 MiB and 1024 × 1024 pixels. PatchDeck saves a 64-pixel thumbnail.</span></div>
+    <button class="btn primary" type="submit">{{if .HasIcon}}Replace icon{{else}}Upload icon{{end}}</button>
+  </form>
+  {{if .HasIcon}}<form method="post" action="/hosts/{{.ID}}/icon/remove" hx-post="/hosts/{{.ID}}/icon/remove" hx-target="#host-icon-panel" hx-swap="outerHTML">
+    <input type="hidden" name="icon_token" value="{{.Token}}">
+    <button class="btn ghost" type="submit">Remove custom icon</button>
+  </form>{{end}}
+</section>
+{{end}}

@@ -194,6 +194,7 @@
   .card:only-child{border-radius:12px}
   .c-top{display:contents}
   .host{grid-area:host;display:flex;align-items:center;gap:10px;min-width:0}
+  .host-marker-img{display:block;flex:0 0 20px;width:20px;height:20px;object-fit:contain;border-radius:4px}
   .host-marker{display:inline-grid;place-items:center;flex:0 0 20px;width:20px;height:20px;font-size:15px;line-height:1}
   .host .ico{width:14px;height:14px;color:var(--muted)}
   .os{grid-area:os;align-self:center;font-family:var(--fmono);font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -593,7 +594,7 @@
 {{define "card"}}<article id="card-{{.ID}}" class="card {{if .Attn}}attn{{else}}calm{{end}}" data-name="{{.Name}}" data-addr="{{.Address}}" data-tags="{{range .Tags}}{{.}} {{end}}" data-attn="{{if .Attn}}1{{else}}0{{end}}" data-updates="{{if gt .UpdateCount 0}}1{{else}}0{{end}}" data-reboot="{{if .RebootAny}}1{{else}}0{{end}}" data-restart="{{if .RestartOnly}}1{{else}}0{{end}}" data-updcount="{{.UpdateCount}}" data-seccount="{{.SecurityCount}}"{{if .Busy}} data-busy="1"{{end}}{{if .IsSelf}} data-self="1"{{end}}{{if or .Unverified .PendingKey .SetupPending}} data-locked="1"{{end}} data-fits="{{.Fits}}">
   <div class="c-top">
     <span class="host">
-      {{with hostGlyph .Icon}}<span class="host-marker" aria-hidden="true">{{.}}</span>{{end}}
+      {{if .HasCustomIcon}}<img class="host-marker-img" src="/hosts/{{.ID}}/icon.png" alt="" width="20" height="20" loading="lazy" decoding="async">{{else}}{{with hostGlyph .Icon}}<span class="host-marker" aria-hidden="true">{{.}}</span>{{end}}{{end}}
       {{/* A card re-rendered into its busy form keeps the dot it already has (hx-preserve) instead of
            re-checking the host over SSH: a bulk action re-renders every card at once. The card
            refreshed when the action finishes re-checks, so the dot stays current (e.g. after a reboot). */}}
