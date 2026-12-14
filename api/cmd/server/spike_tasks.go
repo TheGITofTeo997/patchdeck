@@ -794,8 +794,9 @@ func (a *app) nextEvents(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-ping.C:
-			fmt.Fprint(w, ": ping\n\n")
-			flusher.Flush()
+			// A named event (not an SSE comment) so the page can tell a live stream from one that
+			// died quietly, and reconnect (v2.13.7). It also keeps proxies from closing an idle stream.
+			send("ping", map[string]string{})
 		case e, open := <-ch:
 			if !open {
 				return // fell behind: end the stream so the page reconnects and resyncs

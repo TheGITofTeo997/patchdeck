@@ -601,7 +601,7 @@
 
 {{define "dot"}}<span id="dot-{{.HostID}}" class="dot {{if .Connected}}dot-up{{else}}dot-down{{end}}" title="{{if .Connected}}reachable{{else}}unreachable{{end}}" aria-label="{{if .Connected}}reachable{{else}}unreachable{{end}}"></span>{{end}}
 
-{{define "card"}}<article id="card-{{.ID}}" class="card {{if .Attn}}attn{{else}}calm{{end}}{{if .HasCustomIcon}} has-host-icon{{end}}" data-name="{{.Name}}" data-addr="{{.Address}}" data-tags="{{range .Tags}}{{.}} {{end}}" data-attn="{{if .Attn}}1{{else}}0{{end}}" data-updates="{{if gt .UpdateCount 0}}1{{else}}0{{end}}" data-reboot="{{if .RebootAny}}1{{else}}0{{end}}" data-restart="{{if .RestartOnly}}1{{else}}0{{end}}" data-updcount="{{.UpdateCount}}" data-seccount="{{.SecurityCount}}"{{if .Busy}} data-busy="1"{{end}}{{if .IsSelf}} data-self="1"{{end}}{{if or .Unverified .PendingKey .SetupPending}} data-locked="1"{{end}} data-fits="{{.Fits}}">
+{{define "card"}}<article id="card-{{.ID}}" class="card {{if .Attn}}attn{{else}}calm{{end}}{{if .HasCustomIcon}} has-host-icon{{end}}" data-name="{{.Name}}" data-addr="{{.Address}}" data-tags="{{range .Tags}}{{.}} {{end}}" data-attn="{{if .Attn}}1{{else}}0{{end}}" data-updates="{{if gt .UpdateCount 0}}1{{else}}0{{end}}" data-reboot="{{if .RebootAny}}1{{else}}0{{end}}" data-restart="{{if .RestartOnly}}1{{else}}0{{end}}" data-updcount="{{.UpdateCount}}" data-seccount="{{.SecurityCount}}"{{if .Busy}} data-busy="1"{{end}}{{if .IsSelf}} data-self="1"{{end}}{{if or .Unverified .PendingKey .SetupPending}} data-locked="1"{{end}} data-fits="{{.Fits}}" data-stamp="{{.Stamp}}">
   {{if .HasCustomIcon}}<div class="host-art" aria-hidden="true">
     <img class="host-marker-img" src="/hosts/{{.ID}}/icon.png" alt="" width="52" height="52" loading="lazy" decoding="async">
   </div>{{end}}
@@ -663,23 +663,50 @@
   if(window.pdTasks) return; window.pdTasks=true;
   var pend={}, busyNow={};
   function body(){ return document.body||{getAttribute:function(){return '';}}; }
+  // pdLoad: fetch a fragment and swap it in. Not htmx.ajax: with no source element, htmx ties every
+  // such request to <body> and, while one is in flight, keeps only the LAST of the ones that follow,
+  // so a burst of refreshes (many hosts finishing at once, or a phone waking up) silently lost cards
+  // (v2.13.7). Here each key (a host's card, its panel, the status line…) has its own lane, the
+  // newest load for a key wins (a late older reply is ignored), and the target is looked up when the
+  // reply arrives, so a card replaced meanwhile still gets the update.
+  var gen={};
+  // toast: the load answers a click, so a failure must say so (background refreshes stay quiet).
+  function pdLoad(key,url,target,swap,toast){
+    var g=gen[key]=(gen[key]||0)+1;
+    function fail(msg){ if(toast && gen[key]===g && window.pdToast) window.pdToast(msg); }
+    return fetch(url,{credentials:'same-origin',headers:{'HX-Request':'true'}}).then(function(r){
+      // An expired session answers with the login page: go there instead of swapping it in.
+      if(r.redirected && /\/login(\?|$)/.test(new URL(r.url).pathname+new URL(r.url).search)){ location.href='/login'; return null; }
+      if(!r.ok){ fail('Something went wrong ('+r.status+'). Please try again.'); return null; }
+      return r.text().catch(function(){ fail('Network error — check your connection and try again.'); return null; });
+    },function(){ fail('Network error — check your connection and try again.'); return null; }).then(function(html){
+      if(html===null || gen[key]!==g) return;
+      var t=typeof target==='function'?target():target;
+      if(!t || !t.isConnected) return;
+      htmx.swap(t,html,{swapStyle:swap,swapDelay:0,settleDelay:20});
+    }).catch(function(e){ if(window.console) console.error(e); }); // a script error in a swap is not a network error
+  }
+  pdLoad.cancel=function(key){ gen[key]=(gen[key]||0)+1; }; // a reply still on its way is dropped
+  window.pdLoad=pdLoad;
+  function byId(id){ return function(){ return document.getElementById(id); }; }
+  function loadCard(h){ pdLoad('card:'+h,'/hosts/'+h+'/card',byId('card-'+h),'outerHTML'); }
   function loadPanel(h){
     var p=document.getElementById('task-'+h);
-    if(p){ htmx.ajax('GET','/hosts/'+h+'/taskpanel',{target:p,swap:'outerHTML'}); return; }
+    if(p){ pdLoad('panel:'+h,'/hosts/'+h+'/taskpanel',byId('task-'+h),'outerHTML'); return; }
     // No panel yet. The click that started this usually brings its own panel (into whatever area
     // the button targets), so give that a moment before putting one in the host's scan area — and
     // only if the host is still busy (a brief lock, e.g. a shutdown, must not wipe the area).
     setTimeout(function(){
       if(document.getElementById('task-'+h) || !busyNow[h]) return;
       var a=document.getElementById('scanarea-'+h);
-      if(a) htmx.ajax('GET','/hosts/'+h+'/taskpanel',{target:a,swap:'innerHTML'});
+      if(a) pdLoad('panel:'+h,'/hosts/'+h+'/taskpanel',byId('scanarea-'+h),'innerHTML');
     },1500);
   }
   // A host turned busy: a dashboard card still showing its idle buttons is re-rendered in its busy
   // form (no buttons; it loads its own panel). Otherwise just (re)load the panel.
   function busyView(h){
     var c=document.getElementById('card-'+h);
-    if(c && c.getAttribute('data-busy')!=='1'){ htmx.ajax('GET','/hosts/'+h+'/card',{target:c,swap:'outerHTML'}); return; }
+    if(c && c.getAttribute('data-busy')!=='1'){ loadCard(h); return; }
     loadPanel(h);
   }
   function finished(h){
@@ -691,14 +718,52 @@
       if(h===body().getAttribute('data-pdhost') && shown) location.reload();
       return;
     }
-    var c=document.getElementById('card-'+h);
-    if(c) htmx.ajax('GET','/hosts/'+h+'/card',{target:c,swap:'outerHTML'});
+    if(document.getElementById('card-'+h)) loadCard(h);
   }
   // The dashboard's status line follows hosts starting and finishing (coalesced: one fetch per burst).
   var stTimer=null;
   function refreshStatus(){
     if(stTimer || !document.getElementById('taskstatus')) return;
-    stTimer=setTimeout(function(){ stTimer=null; var el=document.getElementById('taskstatus'); if(el) htmx.ajax('GET','/tasks/status',{target:el,swap:'outerHTML'}); },400);
+    stTimer=setTimeout(function(){ stTimer=null; pdLoad('status','/tasks/status',byId('taskstatus'),'outerHTML'); },400);
+  }
+  // Catch-up check: compare every card's stamp (what it shows) with the server's and re-render the
+  // ones that differ. Covers anything the live stream missed: a phone that froze the page, a stream
+  // that died quietly, a run that started and ended while the page wasn't listening.
+  //  - A card with a confirm open in its action area (Apply/Restart…: it has buttons) is left alone
+  //    until it's closed. Hosts added or removed elsewhere get a one-time note to reload (an automatic
+  //    reload would wipe a search, a filter or an open "… all" confirm).
+  //  - A host's page only reloads when waking up, and only for a NEWER SCAN of its host, never while
+  //    the server says the host is busy (a shutdown's result) or something is being typed. What the
+  //    page changes itself (protect, dismiss) doesn't count.
+  var recTimer=null, recWake=false, hostsNoted=false;
+  function areaOpen(h){ var a=document.getElementById('scanarea-'+h); return !!(a && a.querySelector('button') && !a.querySelector('[data-pdtask]')); }
+  function reconcile(wake){
+    if(wake) recWake=true;
+    if(recTimer) return;
+    recTimer=setTimeout(function(){
+      recTimer=null; var woke=recWake; recWake=false;
+      fetch('/hosts/stamps',{credentials:'same-origin'}).then(function(r){ return r.ok?r.json():null; }).then(function(st){
+        if(!st) return;
+        if(body().getAttribute('data-pdpage')==='detail'){
+          var dh=body().getAttribute('data-pdhost'), a=document.activeElement;
+          var typing=a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+          // Never over something the user has open: a confirm (it has buttons) or a result note.
+          var open=document.querySelector('[data-pdtask], [id^="actionarea-"] button, [id^="pwrarea-"] button, [id^="stoppedsec-"] .flash');
+          if(woke && dh && st[dh] && st[dh].s!==body().getAttribute('data-pdscan') && !st[dh].b && !typing && !open) location.reload();
+          return;
+        }
+        var cards=[].slice.call(document.querySelectorAll('article.card[data-stamp]')), seen={}, changed=false;
+        cards.forEach(function(c){
+          var h=c.id.slice(5); seen[h]=1;
+          if(!st[h]){ changed=true; return; }
+          // A card busy on both sides is the live stream's (re-rendering it would wipe its live log).
+          if(c.getAttribute('data-busy')==='1' && st[h].b) return;
+          if(st[h].c!==c.getAttribute('data-stamp') && !areaOpen(h)) loadCard(h);
+        });
+        Object.keys(st).forEach(function(h){ if(!seen[h]) changed=true; });
+        if(changed && body().getAttribute('data-pdpage')==='dash' && !hostsNoted && window.pdToast){ hostsNoted=true; window.pdToast('Hosts were added or removed elsewhere. Reload the page to see them.'); }
+      }).catch(function(){});
+    },300);
   }
   function addLine(d){
     var log=document.getElementById('tasklog-'+d.h);
@@ -728,8 +793,12 @@
       var q=pend[h]; delete pend[h]; q.forEach(addLine);
     });
   });
+  var es=null, lastMsg=0; // the server sends a 'ping' every 25 s: silence past 70 s = a dead stream
+  function stale(){ return lastMsg && Date.now()-lastMsg>70000; }
   function connect(){
-    var es=new EventSource('/events');
+    if(es) es.close();
+    es=new EventSource('/events'); lastMsg=Date.now();
+    ['sync','state','line','task','ping'].forEach(function(n){ es.addEventListener(n,function(){ lastMsg=Date.now(); }); });
     es.addEventListener('sync',function(e){
       var d=JSON.parse(e.data)||{}, busy={}, seq=d.seq||{};
       (d.busy||[]).forEach(function(h){ busy[h]=1; });
@@ -747,6 +816,7 @@
         if(log && parseInt(log.getAttribute('data-seq')||'0',10)>=(seq[h]||0)) return;
         busyView(h);
       });
+      reconcile();
     });
     es.addEventListener('state',function(e){
       var d=JSON.parse(e.data);
@@ -757,8 +827,26 @@
       if(!p||p.getAttribute('data-st')!==d.s) busyView(d.h);
     });
     es.addEventListener('line',function(e){ addLine(JSON.parse(e.data)); });
-    es.addEventListener('task',refreshStatus); // a task finished (written AFTER its last host went idle)
+    es.addEventListener('task',function(){ refreshStatus(); reconcile(); }); // a task finished (written AFTER its last host went idle)
   }
+  // Waking up (a phone unfreezing the tab, the tab shown again, a page restored from the back/forward
+  // cache): the stream may be dead without having said so, so reconnect, which also re-syncs and
+  // runs the catch-up check. And while visible, a catch-up check every minute as a safety net.
+  // Reconnect only when the stream may be dead: after a freeze, a back/forward-cache restore, a closed
+  // stream, or a long time hidden. A quick tab switch just runs the catch-up check.
+  // (Chrome fires 'resume' while the tab is still hidden: the forced reconnect waits for it to show.)
+  var hiddenAt=0, mustReconnect=false;
+  function wake(force){
+    if(force) mustReconnect=true;
+    if(document.visibilityState==='hidden'){ hiddenAt=hiddenAt||Date.now(); return; }
+    if(mustReconnect || !es || es.readyState===2 || stale() || (hiddenAt && Date.now()-hiddenAt>60000)) connect();
+    hiddenAt=0; mustReconnect=false;
+    reconcile(true);
+  }
+  document.addEventListener('resume',function(){ wake(true); });
+  document.addEventListener('visibilitychange',function(){ wake(false); });
+  window.addEventListener('pageshow',function(e){ if(e.persisted) wake(true); });
+  setInterval(function(){ if(document.visibilityState!=='visible') return; if(stale()) connect(); reconcile(); },60000);
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',connect); else connect();
 })();
 </script>{{end}}
@@ -793,7 +881,7 @@
   // The server decides what fits (data-fits); a busy host fits nothing until it's done.
   function fits(c,k){ return c.getAttribute('data-busy')!=='1' && (' '+(c.getAttribute('data-fits')||'')+' ').indexOf(' '+k+' ')>=0; }
   function picked(){ var out=[]; sel.forEach(function(h){ var c=$('card-'+h); if(!c){ sel.delete(h); return; } if(shown(c)) out.push(c); }); return out; }
-  function closeConfirm(){ var c=$('selconfirm'); if(c) c.innerHTML=''; }
+  function closeConfirm(){ if(window.pdLoad) window.pdLoad.cancel('selconfirm'); var c=$('selconfirm'); if(c) c.innerHTML=''; }
   function paint(){
     cards().forEach(function(c){ c.classList.toggle('sel', on && sel.has(c.id.slice(5))); });
     var p=picked(), cnt={scan:0,apply:0,restart:0,reboot:0};
@@ -815,7 +903,7 @@
     clear:function(){ sel.clear(); closeConfirm(); paint(); },
     act:function(k){
       var ids=picked().map(function(c){ return c.id.slice(5); }).join(',');
-      htmx.ajax('GET','/tasks/confirm?kind='+k+'&hosts='+encodeURIComponent(ids),{target:'#selconfirm',swap:'innerHTML'});
+      window.pdLoad('selconfirm','/tasks/confirm?kind='+k+'&hosts='+encodeURIComponent(ids),function(){ return $('selconfirm'); },'innerHTML',true);
     }
   };
   // After "… now": the note lands in the bar. Only a real start closes select mode (the note then

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	"patchdeck/api/internal/models"
 	"patchdeck/api/internal/tasks"
@@ -317,5 +318,53 @@ func TestStoppedServicesOnCardAndPage(t *testing.T) {
 	}
 	if got := stoppedAmong([]string{"a.service", "old.service"}, []string{"a.service", "b.service"}); len(got) != 1 || got[0] != "a.service" {
 		t.Errorf("stoppedAmong = %v", got)
+	}
+}
+
+// v2.13.7: a card's stamp changes when what it shows changes (a scan, busy/idle, a stopped service),
+// not otherwise, and the card + host page carry it for the page's catch-up check. The page scripts
+// never use htmx.ajax (with no source it drops all but the last of a burst of refreshes).
+func TestCardStampAndCatchUp(t *testing.T) {
+	base := nextHostView{ID: "h1", Name: "nova", HasScan: true, UpdateCount: 5, UpdatedAt: time.Unix(1000, 0)}
+	s0 := cardStamp(base)
+	if cardStamp(base) != s0 {
+		t.Fatal("stamp must be stable")
+	}
+	for name, v := range map[string]nextHostView{
+		"rescanned":  func() nextHostView { x := base; x.UpdatedAt = time.Unix(2000, 0); return x }(), // same counts
+		"updates":    func() nextHostView { x := base; x.UpdateCount = 0; return x }(),
+		"busy":       func() nextHostView { x := base; x.Busy = true; return x }(),
+		"stopped":    func() nextHostView { x := base; x.Stopped = []models.StoppedUnit{{Unit: "a.service"}}; return x }(),
+		"reboot":     func() nextHostView { x := base; x.RebootAny = true; return x }(),
+		"icon":       func() nextHostView { x := base; x.HasCustomIcon = true; return x }(),
+		"restricted": func() nextHostView { x := base; x.Restricted = true; return x }(),
+		"pending":    func() nextHostView { x := base; x.SetupPending = true; return x }(),
+	} {
+		if cardStamp(v) == s0 {
+			t.Errorf("%s: stamp should change", name)
+		}
+	}
+	base.Stamp = s0
+	mustContain(t, "card", exec(t, "card", base), `data-stamp="`+s0+`"`)
+	js := exec(t, "tasksjs", nil) + exec(t, "seljs", nil)
+	if strings.Contains(js, "htmx.ajax(") {
+		t.Error("page scripts must load through pdLoad, not htmx.ajax")
+	}
+	for _, want := range []string{"/hosts/stamps", "addEventListener('resume'", "visibilitychange", "htmx.swap(", "pdLoad.cancel('selconfirm')", "'innerHTML',true)"} {
+		mustContain(t, "tasksjs", js, want)
+	}
+	// The address is on the card, so it's in the stamp; a host's page compares only its scan stamp.
+	moved := base
+	moved.Address = "10.0.0.9"
+	if cardStamp(moved) == s0 {
+		t.Error("an address change must change the stamp")
+	}
+	if scanStamp(nextHostView{}) != "0" || scanStamp(base) == scanStamp(func() nextHostView { x := base; x.UpdatedAt = time.Unix(2000, 0); return x }()) {
+		t.Error("scanStamp: 0 when never scanned, changes with the scan time")
+	}
+	protected := base
+	protected.ExcludeFromBulk = true
+	if scanStamp(protected) != scanStamp(base) {
+		t.Error("what the host page changes itself (protect) must not change its scan stamp")
 	}
 }

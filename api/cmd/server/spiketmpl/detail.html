@@ -16,7 +16,7 @@
 {{template "copyjs"}}
 {{template "styles"}}
 </head>
-<body data-pdpage="detail" data-pdhost="{{.V.ID}}"{{if .V.Busy}} data-pdbusy="1"{{end}}>
+<body data-pdpage="detail" data-pdhost="{{.V.ID}}" data-pdscan="{{scanStamp .V}}"{{if .V.Busy}} data-pdbusy="1"{{end}}>
 {{template "sidebar" "dash"}}
 <div class="app">
   <div class="detail-top">

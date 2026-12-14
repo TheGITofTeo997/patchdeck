@@ -3,9 +3,11 @@ package main
 import (
 	"embed"
 	"fmt"
+	"hash/fnv"
 	"html/template"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,6 +36,7 @@ var nextTmpl = template.Must(template.New("next").Funcs(template.FuncMap{
 	"evtTone":    eventTone,
 	"evtLabel":   eventLabel,
 	"dict":       tmplDict,
+	"scanStamp":  scanStamp,
 }).ParseFS(nextTmplFS, "spiketmpl/*.html"))
 
 // tmplDict builds a map from alternating key/value args, so a template can pass a small
@@ -96,6 +99,8 @@ type nextHostView struct {
 	// StoppedMsg: the result line under the host page's stopped-services section (retry/dismiss).
 	StoppedMsg string
 	StoppedErr bool // StoppedMsg reports a failure (shown red)
+	// Stamp: fingerprint of what the card shows (cardStamp); the page's catch-up check compares it.
+	Stamp string
 	// Attn: the card is filed under "Needs attention" (one rule for the card, the filters and the
 	// summary — see needsAttention).
 	Attn bool
@@ -114,6 +119,53 @@ func (a *app) finishView(v *nextHostView) {
 	v.Attn = needsAttention(*v)
 	v.Busy = a.hostBusy(v.ID)
 	v.Fits = fitsList(*v)
+	v.Stamp = cardStamp(*v)
+}
+
+// cardStamp fingerprints what a host's card shows (not relative times like "3m ago"). The page
+// compares it with /hosts/stamps after waking up, reconnecting or a task finishing, and re-renders
+// any card whose stamp differs, so a missed live update can't leave a card stale (v2.13.7).
+func cardStamp(v nextHostView) string {
+	h := fnv.New64a()
+	fmt.Fprintf(h, "%s|%s|%s|%v|%s|%d|%d|%d|%v|%v|%v|%d|%d|%v|%v|%v|%v|%v|%v|%s|%s|%s",
+		v.Name, v.Address, strings.Join(v.Tags, ","), v.HasScan, scanStamp(v), v.UpdateCount, v.SecurityCount, v.DeferredCount,
+		v.NeedsReboot, v.RebootAny, v.RestartOnly, len(v.RestartServices), len(v.Stopped), v.Busy, v.IsSelf,
+		v.ExcludeFromBulk, v.Unverified, v.PendingKey, v.Attn, v.Fits, v.OSShort, v.State)
+	fmt.Fprintf(h, "|%t|%t|%t", v.HasCustomIcon, v.SetupPending, v.Restricted)
+	return strconv.FormatUint(h.Sum64(), 36)
+}
+
+// scanStamp identifies the host's latest scan ("0" = never scanned). A host's page reloads on wake
+// only when this changed: a newer scan, not something the page itself just changed (protect, dismiss).
+func scanStamp(v nextHostView) string {
+	if !v.HasScan {
+		return "0"
+	}
+	return strconv.FormatInt(v.UpdatedAt.UnixNano(), 36)
+}
+
+// hostStamp is one host's entry in /hosts/stamps.
+type hostStamp struct {
+	C string `json:"c"` // card stamp (cardStamp)
+	S string `json:"s"` // scan stamp (scanStamp)
+	B bool   `json:"b"` // busy right now (a host page never reloads while its host is busy)
+}
+
+// nextStamps returns every host's stamps, for the page's catch-up check (each open page asks on a
+// reconnect, a task finishing, waking up and once a minute). Built fresh every time: a cached answer
+// could predate the event that triggered the check, and the reads are small.
+func (a *app) nextStamps(w http.ResponseWriter, r *http.Request) {
+	views, err := a.nextHostViews()
+	if err != nil {
+		http.Error(w, "failed to load hosts", http.StatusInternalServerError)
+		return
+	}
+	out := make(map[string]hostStamp, len(views))
+	for _, v := range views {
+		out[v.ID] = hostStamp{C: v.Stamp, S: scanStamp(v), B: v.Busy}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, out)
 }
 
 // resolveRestartBuckets splits a snapshot's needs-restart list into the restartable bucket and

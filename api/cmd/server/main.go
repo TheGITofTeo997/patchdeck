@@ -270,6 +270,7 @@ func main() {
 		nr.Get("/", a.nextDashboard)
 		nr.Get("/hosts/{id}", a.nextDetail)
 		nr.Get("/hosts/{id}/card", a.nextCard)
+		nr.Get("/hosts/stamps", a.nextStamps) // v2.13.7: the page's catch-up check (cardStamp)
 		nr.Get("/hosts/{id}/dot", a.nextDot)
 		nr.Get("/hosts/{id}/connline", a.nextConnLine)
 		nr.Post("/hosts/{id}/stopped/retry", a.nextStoppedRetry)     // v2.13.5: a service that stopped after Patchdeck's apply/restart
