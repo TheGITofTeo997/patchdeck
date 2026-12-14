@@ -1,8 +1,8 @@
-<p align="center"><img src="api/cmd/server/spikeassets/logo.png" width="88" height="88" alt="PatchDeck logo"></p>
+<p align="center"><img src="docs/patchdeck-plus-logo.svg" width="88" height="88" alt="PatchDeck Plus logo"></p>
 <h1 align="center">PatchDeck Plus</h1>
 <p align="center">A self-hosted dashboard for keeping your Debian-based fleet patched over SSH.</p>
 
-![PatchDeck fleet dashboard, dark mode](docs/screenshots/dashboard-dark-desktop.png)
+![PatchDeck fleet dashboard, dark mode](docs/screenshots/fleet-dashboard-v2.15-dark.png)
 
 **PatchDeck Plus** is this GitHub fork. The app is still **PatchDeck**. Run it in Docker on Linux **AMD64 or ARM64**, including Raspberry Pi with a 64-bit OS. It manages Debian, Ubuntu and Proxmox hosts over SSH without a background agent on those machines. Add VMs and LXC guests separately to manage their updates.
 
