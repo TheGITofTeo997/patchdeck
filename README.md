@@ -38,7 +38,7 @@
 
 Requires Docker Engine 25+ and Compose v2 on a 64-bit Linux host, plus SSH access to the hosts you manage. On a Pi, `uname -m` should report `aarch64`; 32-bit ARM is not supported.
 
-1. Copy [docker-compose.yml](docker-compose.yml) into a deployment directory. For the [prebuilt Docker Hub image](https://hub.docker.com/r/theaccountofteo997/patchdeck/tags), remove `pull_policy: build` and the entire `build:` block. Use `theaccountofteo997/patchdeck:latest` or pin `theaccountofteo997/patchdeck:2.15.1`.
+1. Copy [docker-compose.yml](docker-compose.yml) into a deployment directory. For the [prebuilt Docker Hub image](https://hub.docker.com/r/theaccountofteo997/patchdeck/tags), remove `pull_policy: build` and the entire `build:` block. Use `theaccountofteo997/patchdeck:latest` or pin `theaccountofteo997/patchdeck:2.15.2`.
 2. **For a new install only**, create `.env` without overwriting an existing file:
 
 ```bash
