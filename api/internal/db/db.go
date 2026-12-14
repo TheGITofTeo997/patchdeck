@@ -46,6 +46,9 @@ func Migrate(db *sql.DB) error {
 			return err
 		}
 	}
+	if err := ensureHostColumn(db, "icon_png", "BLOB"); err != nil {
+		return err
+	}
 	if err := ensureHostColumn(db, "setup_mode", "TEXT NOT NULL DEFAULT 'standard'"); err != nil {
 		return err
 	}
@@ -308,7 +311,7 @@ func CreateHost(db *sql.DB, h models.Host) (string, error) {
 }
 
 func ListHosts(db *sql.DB) ([]models.Host, error) {
-	rows, err := db.Query(`SELECT id,name,address,port,ssh_user,auth_type,checks_enabled,auto_update_policy,host_key_required,host_key_trust_mode,host_key_pinned_fingerprint,host_key_trusted_fingerprint,host_key_pending_fingerprint,host_key_last_verified_at,tags_json,exclude_from_bulk,skip_scheduled_apply,created_at,setup_mode FROM hosts ORDER BY name`)
+	rows, err := db.Query(`SELECT id,name,address,port,ssh_user,auth_type,checks_enabled,auto_update_policy,host_key_required,host_key_trust_mode,host_key_pinned_fingerprint,host_key_trusted_fingerprint,host_key_pending_fingerprint,host_key_last_verified_at,tags_json,exclude_from_bulk,skip_scheduled_apply,created_at,setup_mode,COALESCE(length(icon_png)>0,0) FROM hosts ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -319,7 +322,7 @@ func ListHosts(db *sql.DB) ([]models.Host, error) {
 		var checksEnabled, hostKeyRequired, excludeFromBulk, skipApply int
 		var hostKeyLastVerified sql.NullTime
 		var tagsJSON string
-		if err := rows.Scan(&h.ID, &h.Name, &h.Address, &h.Port, &h.SSHUser, &h.AuthType, &checksEnabled, &h.AutoUpdatePolicy, &hostKeyRequired, &h.HostKeyTrustMode, &h.HostKeyPinned, &h.HostKeyTrusted, &h.HostKeyPending, &hostKeyLastVerified, &tagsJSON, &excludeFromBulk, &skipApply, &h.CreatedAt, &h.SetupMode); err != nil {
+		if err := rows.Scan(&h.ID, &h.Name, &h.Address, &h.Port, &h.SSHUser, &h.AuthType, &checksEnabled, &h.AutoUpdatePolicy, &hostKeyRequired, &h.HostKeyTrustMode, &h.HostKeyPinned, &h.HostKeyTrusted, &h.HostKeyPending, &hostKeyLastVerified, &tagsJSON, &excludeFromBulk, &skipApply, &h.CreatedAt, &h.SetupMode, &h.HasCustomIcon); err != nil {
 			return nil, err
 		}
 		h.SkipScheduledApply = skipApply == 1
@@ -366,7 +369,7 @@ func GetHost(db *sql.DB, id string) (models.Host, error) {
 	var checksEnabled, hostKeyRequired, excludeFromBulk, skipApply int
 	var hostKeyLastVerified sql.NullTime
 	var tagsJSON string
-	err := db.QueryRow(`SELECT id,name,address,port,ssh_user,auth_type,secret_cipher,checks_enabled,auto_update_policy,host_key_required,host_key_trust_mode,host_key_pinned_fingerprint,host_key_trusted_fingerprint,host_key_pending_fingerprint,host_key_last_verified_at,tags_json,exclude_from_bulk,skip_scheduled_apply,created_at,setup_mode FROM hosts WHERE id=?`, id).Scan(&h.ID, &h.Name, &h.Address, &h.Port, &h.SSHUser, &h.AuthType, &h.SecretCipher, &checksEnabled, &h.AutoUpdatePolicy, &hostKeyRequired, &h.HostKeyTrustMode, &h.HostKeyPinned, &h.HostKeyTrusted, &h.HostKeyPending, &hostKeyLastVerified, &tagsJSON, &excludeFromBulk, &skipApply, &h.CreatedAt, &h.SetupMode)
+	err := db.QueryRow(`SELECT id,name,address,port,ssh_user,auth_type,secret_cipher,checks_enabled,auto_update_policy,host_key_required,host_key_trust_mode,host_key_pinned_fingerprint,host_key_trusted_fingerprint,host_key_pending_fingerprint,host_key_last_verified_at,tags_json,exclude_from_bulk,skip_scheduled_apply,created_at,setup_mode,COALESCE(length(icon_png)>0,0) FROM hosts WHERE id=?`, id).Scan(&h.ID, &h.Name, &h.Address, &h.Port, &h.SSHUser, &h.AuthType, &h.SecretCipher, &checksEnabled, &h.AutoUpdatePolicy, &hostKeyRequired, &h.HostKeyTrustMode, &h.HostKeyPinned, &h.HostKeyTrusted, &h.HostKeyPending, &hostKeyLastVerified, &tagsJSON, &excludeFromBulk, &skipApply, &h.CreatedAt, &h.SetupMode, &h.HasCustomIcon)
 	if err != nil {
 		return h, err
 	}

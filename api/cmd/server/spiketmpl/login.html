@@ -5,17 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 {{template "pwahead"}}
-<title>{{if .Bootstrap}}Set up{{else}}Sign in{{end}} · Patchdeck</title>
+<title>{{if .Bootstrap}}Set up{{else}}Sign in{{end}} · PatchDeck</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <script src="/assets/htmx.min.js"></script>
 {{template "themeinit"}}
 {{template "styles"}}
 </head>
 <body>
 <div class="authpage">
-  <div class="authbrand"><span class="mark"></span><b>Patchdeck</b></div>
+  <div class="authbrand"><span class="mark"></span><b>PatchDeck</b></div>
 
   <div class="formcard authcard">
   {{if .Bootstrap}}

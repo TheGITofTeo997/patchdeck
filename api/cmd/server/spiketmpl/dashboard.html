@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 {{template "pwahead"}}
-<title>Patchdeck</title>
+<title>PatchDeck</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <script src="/assets/htmx.min.js"></script>
 {{template "themeinit"}}
 {{template "logscroll"}}
@@ -17,60 +17,66 @@
 {{template "styles"}}
 </head>
 <body data-pdpage="dash">
+{{template "sidebar" "dash"}}
 <div class="app wide">
-  <header class="appbar">
-    <div class="brand"><span class="mark"></span><b>Patchdeck</b></div>
-    <nav class="nav">
-      {{template "themetoggle"}}
-      <a class="iconbtn" href="/activity" title="Activity" aria-label="Activity">{{template "i-activity"}}</a>
-      <a class="iconbtn" href="/settings" title="Settings" aria-label="Settings">{{template "i-gear"}}</a>
-      <a class="iconbtn accent" href="/add" title="Add host" aria-label="Add host">{{template "i-plus"}}</a>
-    </nav>
+  <header class="pagehead">
+    <div>
+      <h1>Fleet</h1>
+      <p class="ph-sub"><b id="sumAttn">{{.Summary.NeedAttention}}</b> <span id="sumAttnLabel">host{{if ne .Summary.NeedAttention 1}}s{{end}} need{{if eq .Summary.NeedAttention 1}}s{{end}} attention</span> &middot; {{.Summary.UpToDate}} up to date{{if .Summary.LastScan}} &middot; last scan {{.Summary.LastScan}}{{end}}</p>
+    </div>
+    {{if .AllHosts}}<div class="ph-actions">
+      <button class="btn ghost" hx-post="/tasks" hx-vals='{"kind":"scan","scope":"all"}' hx-target="#bulkmsg" hx-swap="innerHTML">{{template "i-scanall"}} Scan all</button>
+      <button id="applyAllBtn" class="btn primary"{{if not (gt .Summary.Updates 0)}} hidden{{end}} onclick="document.getElementById('bulkconfirm').hidden=false;this.hidden=true">Apply all updates</button>
+    </div>{{end}}
   </header>
 
-  <div class="summary">
-    <div class="sum-head">
-      <div class="sum-lead">
-        <span class="n" id="sumAttn">{{.Summary.NeedAttention}}</span>
-        <span class="t" id="sumAttnLabel">host{{if ne .Summary.NeedAttention 1}}s{{end}} need{{if eq .Summary.NeedAttention 1}}s{{end}} attention</span>
-      </div>
-      <div class="sum-sub">{{.Summary.UpToDate}} up to date{{if .Summary.LastScan}} &middot; last scan {{.Summary.LastScan}}{{end}}</div>
-    </div>
-    <div class="stats">
-      <div class="stat"><div class="v">{{.Summary.Total}}</div><div class="k">host{{if ne .Summary.Total 1}}s{{end}}</div></div>
-      <div class="stat"><div class="v" id="statUpdates">{{.Summary.Updates}}</div><div class="k">updates</div></div>
-      <div class="stat stat-sec"><div class="v" id="statSecurity">{{.Summary.Security}}</div><div class="k">security</div></div>
-    </div>
-  </div>
-
   {{if .AllHosts}}
-  {{/* The Apply/Reboot/Restart-all buttons + confirms are ALWAYS in the DOM (hidden when their count is
-       0) so pddash can both SHOW them (e.g. a scan-all surfaces updates → Apply all appears) and hide
-       them (hosts clear) live, with no page reload. Counts (button + confirm .bulkn / .cf-* spans) are
-       recomputed by updateBulk from the per-card bulk triggers — the exact set the server gates on. */}}
-  <div class="bulkbar">
-    <button class="btn ghost" hx-post="/tasks" hx-vals='{"kind":"scan","scope":"all"}' hx-target="#bulkmsg" hx-swap="innerHTML">{{template "i-scanall"}} Scan all</button>
-    <button id="selectBtn" class="btn ghost" onclick="pdSel.toggle()">Select</button>
-    <button id="applyAllBtn" class="btn primary"{{if not (gt .Summary.Updates 0)}} hidden{{end}} onclick="document.getElementById('bulkconfirm').hidden=false;this.hidden=true">Apply all updates</button>
-    <button id="rebootAllBtn" class="btn ghost"{{if not (gt .Summary.RebootHosts 0)}} hidden{{end}} onclick="document.getElementById('rebootconfirm').hidden=false;this.hidden=true">{{template "reboot"}} Reboot all (<span class="bulkn">{{.Summary.RebootHosts}}</span>)</button>
-    <button id="restartAllBtn" class="btn ghost"{{if not (gt .Summary.RestartHosts 0)}} hidden{{end}} onclick="document.getElementById('restartconfirm').hidden=false;this.hidden=true">{{template "reboot"}} Restart all (<span class="bulkn">{{.Summary.RestartHosts}}</span>)</button>
-  </div>
+  <section class="kpis" aria-label="Fleet overview">
+    <div class="kpi">
+      <div class="k">Fleet health</div>
+      <div class="v"><span id="kpiHealthy">{{.Summary.UpToDate}}</span><span class="of">of {{.Summary.Total}} host{{if ne .Summary.Total 1}}s{{end}} healthy</span></div>
+      <div class="hbar" id="healthbar" style="--ok:{{.Summary.UpToDate}};--n:{{.Summary.Total}}" role="img" aria-label="Healthy hosts versus hosts that need attention"><span></span></div>
+      <div class="hlegend"><span><i style="background:var(--good)"></i>Healthy</span><span><i style="background:var(--warn)"></i><span id="kpiAttn">{{.Summary.NeedAttention}}</span> need attention</span></div>
+    </div>
+    <div class="kpi">
+      <div class="k">Pending updates</div>
+      <div class="v" id="statUpdates">{{.Summary.Updates}}</div>
+      <div class="d">Packages waiting across all hosts</div>
+    </div>
+    <div class="kpi kpi-sec">
+      <div class="k">Security updates</div>
+      <div class="v" id="statSecurity">{{.Summary.Security}}</div>
+      <div class="d">From security repositories</div>
+    </div>
+    <div class="kpi kpi-rr">
+      <div class="k">Reboots and restarts</div>
+      <div class="rr-list">
+        {{/* The Apply/Reboot/Restart-all buttons + confirms are ALWAYS in the DOM (hidden when their count is
+             0) so pddash can both SHOW them (e.g. a scan-all surfaces updates → Apply all appears) and hide
+             them (hosts clear) live, with no page reload. Counts (button + confirm .bulkn / .cf-* spans) are
+             recomputed by updateBulk from the per-card bulk triggers — the exact set the server gates on. */}}
+        <button id="rebootAllBtn" class="btn ghost"{{if not (gt .Summary.RebootHosts 0)}} hidden{{end}} onclick="document.getElementById('rebootconfirm').hidden=false;this.hidden=true">{{template "reboot"}} Reboot all <span class="bulkn">{{.Summary.RebootHosts}}</span></button>
+        <button id="restartAllBtn" class="btn ghost"{{if not (gt .Summary.RestartHosts 0)}} hidden{{end}} onclick="document.getElementById('restartconfirm').hidden=false;this.hidden=true">{{template "reboot"}} Restart all <span class="bulkn">{{.Summary.RestartHosts}}</span></button>
+      </div>
+      {{if and (eq .Summary.RebootHosts 0) (eq .Summary.RestartHosts 0)}}<p class="rr-none">Nothing waiting</p>{{end}}
+    </div>
+  </section>
   <div id="bulkconfirm" class="applyconfirm" hidden style="margin-top:12px">
-    <p class="confirm-q">Apply updates on the <b><span class="cf-hosts">{{.Summary.NeedAttention}}</span> host(s)</b> that need them (<span class="cf-updates">{{.Summary.Updates}}</span> update(s) total)? Each host runs <span class="mono">apt upgrade</span> independently and streams on its own card{{if gt .BulkConcurrency 0}}, up to {{.BulkConcurrency}} at a time{{end}}{{if gt .ApplyStagger 0}}, staggered {{.ApplyStagger}}s apart{{end}}. The host Patchdeck runs on goes last, once the others finish. It keeps running if you leave this page.</p>
+    <p class="confirm-q">Apply updates on the <b><span class="cf-hosts">{{.Summary.NeedAttention}}</span> host(s)</b> that need them (<span class="cf-updates">{{.Summary.Updates}}</span> update(s) total)? Each host runs <span class="mono">apt upgrade</span> independently and streams on its own card{{if gt .BulkConcurrency 0}}, up to {{.BulkConcurrency}} at a time{{end}}{{if gt .ApplyStagger 0}}, staggered {{.ApplyStagger}}s apart{{end}}. The host PatchDeck runs on goes last, once the others finish. It keeps running if you leave this page.</p>
     <div class="c-actions">
       <button class="btn danger" hx-post="/tasks" hx-vals='{"kind":"apply","scope":"all"}' hx-target="#bulkmsg" hx-swap="innerHTML" onclick="document.getElementById('bulkconfirm').hidden=true">Apply all now</button>
       <button class="btn ghost" onclick="document.getElementById('bulkconfirm').hidden=true">Cancel</button>
     </div>
   </div>
   <div id="rebootconfirm" class="applyconfirm" hidden style="margin-top:12px">
-    <p class="confirm-q">Reboot the <b><span class="bulkn">{{.Summary.RebootHosts}}</span> host(s)</b> that need it? Each reboots independently and shows its own recovery watch{{if gt .BulkConcurrency 0}}, up to {{.BulkConcurrency}} at a time{{end}}.{{if gt .Summary.RebootExcluded 0}} <b>{{.Summary.RebootExcluded}}</b> host{{if ne .Summary.RebootExcluded 1}}s are{{else}} is{{end}} held back (the Patchdeck host and any you&rsquo;ve protected).{{end}}</p>
+    <p class="confirm-q">Reboot the <b><span class="bulkn">{{.Summary.RebootHosts}}</span> host(s)</b> that need it? Each reboots independently and shows its own recovery watch{{if gt .BulkConcurrency 0}}, up to {{.BulkConcurrency}} at a time{{end}}.{{if gt .Summary.RebootExcluded 0}} <b>{{.Summary.RebootExcluded}}</b> host{{if ne .Summary.RebootExcluded 1}}s are{{else}} is{{end}} held back (the PatchDeck host and any you&rsquo;ve protected).{{end}}</p>
     <div class="c-actions">
       <button class="btn danger" hx-post="/tasks" hx-vals='{"kind":"reboot","scope":"all"}' hx-target="#bulkmsg" hx-swap="innerHTML" onclick="document.getElementById('rebootconfirm').hidden=true">Reboot all now</button>
       <button class="btn ghost" onclick="document.getElementById('rebootconfirm').hidden=true">Cancel</button>
     </div>
   </div>
   <div id="restartconfirm" class="applyconfirm" hidden style="margin-top:12px">
-    <p class="confirm-q">Restart flagged services on the <b><span class="bulkn">{{.Summary.RestartHosts}}</span> host(s)</b> that need only a restart? Patchdeck picks the safe method per unit &mdash; a clean restart where it&rsquo;s safe, needrestart&rsquo;s coordinated handler where a naive restart would sever the session &mdash; then re-scans each host to confirm{{if gt .BulkConcurrency 0}}, up to {{.BulkConcurrency}} at a time{{end}}. Hosts that need a reboot aren&rsquo;t included &mdash; reboot those instead.</p>
+    <p class="confirm-q">Restart flagged services on the <b><span class="bulkn">{{.Summary.RestartHosts}}</span> host(s)</b> that need only a restart? PatchDeck picks the safe method per unit &mdash; a clean restart where it&rsquo;s safe, needrestart&rsquo;s coordinated handler where a naive restart would sever the session &mdash; then re-scans each host to confirm{{if gt .BulkConcurrency 0}}, up to {{.BulkConcurrency}} at a time{{end}}. Hosts that need a reboot aren&rsquo;t included &mdash; reboot those instead.</p>
     <div class="c-actions">
       <button class="btn danger" hx-post="/tasks" hx-vals='{"kind":"restart","scope":"all"}' hx-target="#bulkmsg" hx-swap="innerHTML" onclick="document.getElementById('restartconfirm').hidden=true">Restart all now</button>
       <button class="btn ghost" onclick="document.getElementById('restartconfirm').hidden=true">Cancel</button>
@@ -81,21 +87,24 @@
   {{range .Banners}}{{template "taskbanner" .}}{{end}}
 
   <div class="filters">
-    <input class="search" id="hostsearch" type="search" placeholder="Search name or tag&hellip;" oninput="pdApply()" autocomplete="off">
-    <div class="chips" id="facetchips">
+    <div class="chips" id="facetchips" role="group" aria-label="Filter hosts">
       <button class="chip active" data-f="all" onclick="pdChip(this)">All</button>
       <button class="chip" data-f="updates" onclick="pdChip(this)">Updates</button>
       <button class="chip" data-f="reboot" onclick="pdChip(this)">Reboot</button>
       <button class="chip" data-f="restart" onclick="pdChip(this)">Restart</button>
       <button class="chip" data-f="healthy" onclick="pdChip(this)">Healthy</button>
     </div>
-    {{if .HasTags}}<div class="grpby" id="groupchips">
-      <span class="grplabel">Group</span>
+    {{if .HasTags}}<div class="grpby chips" id="groupchips" role="group" aria-label="Group hosts">
+      <span class="grplabel">Group by</span>
       <button class="chip active" data-g="status" onclick="pdChip(this)">Status</button>
       <button class="chip" data-g="tags" onclick="pdChip(this)">Tags</button>
     </div>{{end}}
-    <button class="iconbtn" onclick="location.reload()" title="Refresh" aria-label="Refresh" style="width:36px;height:36px">{{template "i-refresh"}}</button>
+    <span class="tb-spacer"></span>
+    <label class="searchbox">{{template "i-search"}}<input class="search" id="hostsearch" type="search" placeholder="Search hosts or tags" aria-label="Search hosts or tags" oninput="pdApply()" autocomplete="off"></label>
+    <button id="selectBtn" class="btn ghost" onclick="pdSel.toggle()">Select</button>
+    <button class="iconbtn" onclick="location.reload()" title="Refresh" aria-label="Refresh">{{template "i-refresh"}}</button>
   </div>
+  <div class="listhead" aria-hidden="true"><span>Host</span><span>System</span><span>Status</span><span>Last scan</span></div>
 
   <div id="hostpool" hidden>{{range .AllHosts}}{{template "card" .}}{{end}}</div>
   <div id="hostgroups"></div>
@@ -116,7 +125,7 @@
     </div>
   </div>
   {{else}}
-  <p class="empty">No hosts yet — hit the + to add your first one.</p>
+  <p class="empty">No hosts yet. <a class="btn ghost" href="/add">{{template "i-plus"}} Add your first host</a></p>
   {{end}}
 </div>
 {{template "pddash"}}

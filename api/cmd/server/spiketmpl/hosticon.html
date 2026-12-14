@@ -1,0 +1,22 @@
+{{define "host-icon-panel"}}
+<div class="field" id="host-icon-panel">
+  <label for="host_icon_file">Host icon <span class="hint">(optional)</span></label>
+  {{if .Message}}<p class="{{if .Failed}}formerr{{else}}hint{{end}}" role="{{if .Failed}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
+  <div class="host-icon-controls">
+    {{if .HasIcon}}<img class="host-icon-preview" src="/hosts/{{.ID}}/icon.png" width="40" height="40" alt="Current host icon">{{end}}
+    <input id="host_icon_file" form="host-icon-upload" name="image" type="file" accept="image/png,image/jpeg" required aria-describedby="host-icon-help">
+    <button class="btn ghost" type="submit" form="host-icon-upload">{{if .HasIcon}}Replace icon{{else}}Upload icon{{end}}</button>
+    {{if .HasIcon}}<button class="btn ghost" type="submit" form="host-icon-remove">Remove icon</button>{{end}}
+  </div>
+  <span class="hint" id="host-icon-help">PNG or JPEG, up to 1 MiB and 1024 × 1024 pixels. Icon changes save separately.</span>
+</div>
+{{end}}
+
+{{define "host-icon-forms"}}
+<form id="host-icon-upload" method="post" action="/hosts/{{.ID}}/icon/upload" enctype="multipart/form-data" hx-post="/hosts/{{.ID}}/icon/upload" hx-encoding="multipart/form-data" hx-target="#host-icon-panel" hx-swap="outerHTML">
+  <input type="hidden" name="icon_token" value="{{.Token}}">
+</form>
+<form id="host-icon-remove" method="post" action="/hosts/{{.ID}}/icon/remove" hx-post="/hosts/{{.ID}}/icon/remove" hx-target="#host-icon-panel" hx-swap="outerHTML">
+  <input type="hidden" name="icon_token" value="{{.Token}}">
+</form>
+{{end}}

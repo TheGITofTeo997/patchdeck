@@ -5,22 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 {{template "pwahead"}}
-<title>Settings · Patchdeck</title>
+<title>Settings · PatchDeck</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <script src="/assets/htmx.min.js"></script>
 {{template "themeinit"}}
 {{template "copyjs"}}
 {{template "styles"}}
 </head>
 <body>
+{{template "sidebar" "settings"}}
 <div class="app">
-  <div class="detail-top">
-    <a class="back-btn" href="/"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg> Dashboard</a>
-    {{template "themetoggle"}}
-  </div>
-  <h1 class="formhead" style="margin-bottom:16px">Settings</h1>
+  <header class="pagehead">
+    <div><h1>Settings</h1><p class="ph-sub">Notifications, sign-in, API tokens and SSH keys</p></div>
+  </header>
 
   {{template "notifcard" .Notif}}
   {{template "oidccard" .OIDC}}
@@ -36,7 +35,7 @@
   <div class="sec"><h2>Account</h2><span class="rule"></span></div>
   <button class="btn ghost" hx-post="/logout">Sign out</button>
 
-  <footer class="verfoot">Patchdeck <span class="ver">v{{.Version}}</span></footer>
+  <footer class="verfoot">PatchDeck <span class="ver">v{{.Version}}</span></footer>
 </div>
 </body>
 </html>
