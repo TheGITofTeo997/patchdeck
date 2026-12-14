@@ -194,8 +194,10 @@
   .card:only-child{border-radius:12px}
   .c-top{display:contents}
   .host{grid-area:host;display:flex;align-items:center;gap:10px;min-width:0}
-  .host-marker-img{display:block;flex:0 0 20px;width:20px;height:20px;object-fit:contain;border-radius:4px}
-  .host-marker{display:inline-grid;place-items:center;flex:0 0 20px;width:20px;height:20px;font-size:15px;line-height:1}
+  .card.has-host-icon{--host-icon-size:40px;grid-template-columns:var(--host-icon-size) minmax(0,1fr) auto;grid-template-areas:"icon host os" "icon tags tags" "signal signal signal" "actions actions actions" "scan scan scan"}
+  .host-art{grid-area:icon;align-self:center;display:grid;place-items:center;width:var(--host-icon-size);height:var(--host-icon-size)}
+  .host-marker-img{display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;border-radius:8px}
+  .host-marker{font-size:calc(var(--host-icon-size) * .64);line-height:1}
   .host .ico{width:14px;height:14px;color:var(--muted)}
   .os{grid-area:os;align-self:center;font-family:var(--fmono);font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
   .hn{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -235,6 +237,7 @@
     .listhead,.card{grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr) minmax(0,1.9fr) 292px;column-gap:24px}
     .listhead{display:grid;padding:0 17px 8px;font-size:12px;color:var(--muted)}
     .card{grid-template-areas:"host os signal actions" "tags os signal actions" "scan scan scan scan";padding:12px 16px;align-items:center}
+    .card.has-host-icon{--host-icon-size:52px;grid-template-columns:var(--host-icon-size) minmax(0,1.25fr) minmax(0,.75fr) minmax(0,1.9fr) 292px;grid-template-areas:"icon host os signal actions" "icon tags os signal actions" "scan scan scan scan scan";column-gap:16px}
     .tags{margin-top:4px}
     .signal{margin:0}
     .c-actions{margin:0}
@@ -591,10 +594,12 @@
 
 {{define "dot"}}<span id="dot-{{.HostID}}" class="dot {{if .Connected}}dot-up{{else}}dot-down{{end}}" title="{{if .Connected}}reachable{{else}}unreachable{{end}}" aria-label="{{if .Connected}}reachable{{else}}unreachable{{end}}"></span>{{end}}
 
-{{define "card"}}<article id="card-{{.ID}}" class="card {{if .Attn}}attn{{else}}calm{{end}}" data-name="{{.Name}}" data-addr="{{.Address}}" data-tags="{{range .Tags}}{{.}} {{end}}" data-attn="{{if .Attn}}1{{else}}0{{end}}" data-updates="{{if gt .UpdateCount 0}}1{{else}}0{{end}}" data-reboot="{{if .RebootAny}}1{{else}}0{{end}}" data-restart="{{if .RestartOnly}}1{{else}}0{{end}}" data-updcount="{{.UpdateCount}}" data-seccount="{{.SecurityCount}}"{{if .Busy}} data-busy="1"{{end}}{{if .IsSelf}} data-self="1"{{end}}{{if or .Unverified .PendingKey .SetupPending}} data-locked="1"{{end}} data-fits="{{.Fits}}">
+{{define "card"}}{{$glyph := hostGlyph .Icon}}<article id="card-{{.ID}}" class="card {{if .Attn}}attn{{else}}calm{{end}}{{if or .HasCustomIcon $glyph}} has-host-icon{{end}}" data-name="{{.Name}}" data-addr="{{.Address}}" data-tags="{{range .Tags}}{{.}} {{end}}" data-attn="{{if .Attn}}1{{else}}0{{end}}" data-updates="{{if gt .UpdateCount 0}}1{{else}}0{{end}}" data-reboot="{{if .RebootAny}}1{{else}}0{{end}}" data-restart="{{if .RestartOnly}}1{{else}}0{{end}}" data-updcount="{{.UpdateCount}}" data-seccount="{{.SecurityCount}}"{{if .Busy}} data-busy="1"{{end}}{{if .IsSelf}} data-self="1"{{end}}{{if or .Unverified .PendingKey .SetupPending}} data-locked="1"{{end}} data-fits="{{.Fits}}">
+  {{if or .HasCustomIcon $glyph}}<div class="host-art" aria-hidden="true">
+    {{if .HasCustomIcon}}<img class="host-marker-img" src="/hosts/{{.ID}}/icon.png" alt="" width="52" height="52" loading="lazy" decoding="async">{{else}}<span class="host-marker" aria-hidden="true">{{$glyph}}</span>{{end}}
+  </div>{{end}}
   <div class="c-top">
     <span class="host">
-      {{if .HasCustomIcon}}<img class="host-marker-img" src="/hosts/{{.ID}}/icon.png" alt="" width="20" height="20" loading="lazy" decoding="async">{{else}}{{with hostGlyph .Icon}}<span class="host-marker" aria-hidden="true">{{.}}</span>{{end}}{{end}}
       {{/* A card re-rendered into its busy form keeps the dot it already has (hx-preserve) instead of
            re-checking the host over SSH: a bulk action re-renders every card at once. The card
            refreshed when the action finishes re-checks, so the dot stays current (e.g. after a reboot). */}}
