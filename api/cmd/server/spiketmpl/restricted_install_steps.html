@@ -1,0 +1,28 @@
+
+{{define "restricted-signature-link"}}<a class="iconbtn" href="/installers/patchdeck-installer.sh.sig" download title="Download signature (optional manual verification)" aria-label="Download signature (optional manual verification)">{{template "i-shield"}}</a>{{end}}
+
+{{define "restricted-install-steps"}}
+<details id="restricted-install-steps" class="source-ip">
+  <summary>Show commands to run on the host</summary>
+  <p class="hint">Copy <code>patchdeck-installer.sh</code> and the saved host&rsquo;s <code>patchdeck-host.json</code> to the same directory on the target. Open an administrator session there and keep it open during setup.</p>
+  <details class="source-ip">
+    <summary>Verify the signature manually (optional, recommended)</summary>
+    <p class="hint">Download the <code>.sig</code> using the shield icon. First compare the release public key fingerprint with a copy you trust, then build the allowed-signers file. PatchDeck also checks the configured installer signature before serving it.</p>
+    <pre class="mono setup-command" id="prepare-signers-command">ssh-keygen -lf patchdeck-release.pub -E sha256
+(umask 077; printf 'patchdeck-release '; cat patchdeck-release.pub) &gt; patchdeck-allowed-signers</pre>
+    <p class="hint">After confirming the fingerprint, run the signature check below. If you choose to verify and it fails, do not run the installer.</p>
+    <pre class="mono setup-command" id="verify-installer-command">ssh-keygen -Y verify -f ./patchdeck-allowed-signers -I patchdeck-release -n patchdeck-installer -s patchdeck-installer.sh.sig &lt; patchdeck-installer.sh</pre>
+    <button type="button" class="btn ghost" onclick="pdCopy('verify-installer-command',this)">Copy signature check</button>
+    <p class="hint"><a href="https://github.com/TheGITofTeo997/patchdeckplus/blob/main/docs/restricted-installer-signing.md" target="_blank" rel="noopener noreferrer">Release key and verification guide</a></p>
+  </details>
+  <p><b>1. Review the dry run</b></p>
+  <p class="hint">Replace <code>SOURCE_IP</code> in both commands with the source IP the host sees for PatchDeck&rsquo;s SSH connection. This checks SSH policy but does not pin the IP.</p>
+  {{template "source-ip-help"}}
+  <pre class="mono setup-command" id="dry-run-command">sudo sh patchdeck-installer.sh install-restricted --dry-run SOURCE_IP &lt; patchdeck-host.json</pre>
+  <button type="button" class="btn ghost" onclick="pdCopy('dry-run-command',this)">Copy dry run</button>
+  <p><b>2. Install</b></p>
+  <p class="hint">Continue only if the dry run shows the expected plan. Then return to PatchDeck, approve the host key if still pending, and select <b>Verify connection</b>.</p>
+  <pre class="mono setup-command" id="confirm-installer-command">sudo sh patchdeck-installer.sh install-restricted --confirm SOURCE_IP &lt; patchdeck-host.json</pre>
+  <button type="button" class="btn ghost" onclick="pdCopy('confirm-installer-command',this)">Copy install command</button>
+</details>
+{{end}}

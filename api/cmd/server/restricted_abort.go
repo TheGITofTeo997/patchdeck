@@ -60,7 +60,7 @@ func (a *app) nextAbortRestrictedSetup(w http.ResponseWriter, r *http.Request) {
 		a.restrictedSetupError(w, "Confirm that the host is ready before cancelling setup.")
 		return
 	}
-	if h.HostKeyPending != "" {
+	if form.Conversion && h.HostKeyPending != "" {
 		a.restrictedSetupError(w, "The SSH host key changed. Review the fingerprint with an administrator before resuming operations.")
 		return
 	}

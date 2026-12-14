@@ -89,3 +89,19 @@ func checkSetupUpdate(result sql.Result, err error) error {
 	}
 	return nil
 }
+
+// SaveNewRestrictedPendingFingerprint never changes a trusted/pinned value or
+// replaces a key already awaiting review. Compare the endpoint and setup state
+// so a stale handshake cannot attach a key to another configuration.
+func SaveNewRestrictedPendingFingerprint(ctx context.Context, conn *sql.DB, host models.Host, fp string) error {
+	if !strings.HasPrefix(fp, "SHA256:") {
+		return ErrRestrictedSetupChanged
+	}
+	return checkSetupUpdate(conn.ExecContext(ctx, `
+		UPDATE hosts SET host_key_pending_fingerprint=?
+		WHERE id=? AND address=? AND port=? AND setup_mode=? AND ssh_user='patchdeck'
+		AND host_key_required=1 AND host_key_trust_mode='pinned'
+		AND host_key_pinned_fingerprint='' AND host_key_trusted_fingerprint='' AND host_key_pending_fingerprint=''
+		AND NOT EXISTS (SELECT 1 FROM restricted_conversions WHERE host_id=hosts.id)`,
+		fp, host.ID, host.Address, host.Port, models.HostModeRestrictedPending))
+}

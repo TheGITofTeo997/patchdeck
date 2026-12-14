@@ -34,13 +34,16 @@ full administrative access. The installer leaves the host’s SSH policy in plac
 
 ## Restricted
 
-1. Select **Restricted** in **Add Host** and enter the SSH host key fingerprint
-   verified in your local administrator session. Paste your private key or
-   select PatchDeck’s key. Existing Standard hosts can start the conversion
-   from their details page. Conversion suspends operations and preserves the
-   old credentials until verification succeeds.
-2. Save the pending host and download the installer, signature and host
-   declaration from its details page. Verify the signature as above.
+1. Select **Restricted** in **Add Host**, choose a login key and save. PatchDeck
+   detects the SSH server key without logging in and keeps it pending.
+   Compare the displayed fingerprint with the corresponding server key from a
+   trusted administrator session, then approve it. If discovery could not
+   reach SSH, use **Fetch host key**. Existing Standard hosts can start a
+   conversion from their details page.
+2. Open **Pending Setup** and download the installer and this host's
+   `patchdeck-host.json`. Clicking the installer opens the setup commands.
+   The shield icon downloads the signature for optional, recommended manual
+   verification. PatchDeck still verifies the configured installer signature.
 3. Keep your existing administrator session open. On the host, replace
    `SOURCE_IP` with the source address the host sees for PatchDeck's SSH
    connection. Use the dry run to review the plan before confirming it.

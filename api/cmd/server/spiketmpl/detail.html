@@ -31,19 +31,36 @@
     <div class="connrow" id="conn-{{.V.ID}}" hx-get="/hosts/{{.V.ID}}/connline" hx-trigger="load" hx-swap="innerHTML"><span class="dot dot-checking"></span> <span class="conntext">checking&hellip;</span></div>
     <div class="signal" style="margin:13px 0 0">{{if .V.SetupPending}}<span class="pill warn">{{template "i-shield"}} Pending Setup</span>{{else}}{{template "signal" .V}}{{end}}</div>
     {{if .V.SetupPending}}
+    {{if .RestrictedNeedsHostKey}}
+    <div class="field">
+      <div class="section-h">Awaiting host-key approval</div>
+      {{if .Host.HostKeyPending}}
+      <p class="hint">Compare this fingerprint with the corresponding SSH server key in your administrator session. Do not approve it if they differ.</p>
+      <div class="mono" style="overflow-wrap:anywhere">{{.Host.HostKeyPending}}</div>
+      <div class="actionrow">
+        <form hx-post="/hosts/{{.V.ID}}/host-key/accept">
+          <input type="hidden" name="fingerprint" value="{{.Host.HostKeyPending}}">
+          <button class="btn primary" type="submit">Approve host key</button>
+        </form>
+        <button class="btn ghost" hx-post="/hosts/{{.V.ID}}/host-key/deny">Reject</button>
+      </div>
+      {{else}}
+      <p class="hint">No SSH host key has been detected. Check the address, port and SSH reachability from PatchDeck, then try again.</p>
+      <button class="btn primary" hx-post="/hosts/{{.V.ID}}/verify">Fetch host key</button>
+      {{end}}
+    </div>
+    {{end}}
     {{if .InstallerAvailable}}
     <div class="actionrow">
-      <a class="btn ghost" href="/installers/patchdeck-installer.sh" download>Download installer</a>
-      <a class="btn ghost" href="/installers/patchdeck-installer.sh.sig" download>Download signature</a>
-      <a class="btn ghost" href="/hosts/{{.V.ID}}/restricted-declaration.json" download>Download host declaration</a>
+      <a class="btn ghost" href="/installers/patchdeck-installer.sh" download onclick="document.getElementById('restricted-install-steps').open=true">Download installer</a>
+      {{template "restricted-signature-link"}}
+      <a class="btn ghost" href="/hosts/{{.V.ID}}/restricted-declaration.json" download>Download host JSON</a>
     </div>
-    <p class="hint">Verify the installer signature with your trusted release key. In a local administrator session on the managed host, replace <code>SOURCE_IP</code> with PatchDeck&rsquo;s SSH source IP. This checks SSH policy without pinning the IP. No tunnel needed.</p>
-    {{template "source-ip-help"}}
-    <pre class="mono setup-command" id="dry-run-command">sudo sh patchdeck-installer.sh install-restricted --dry-run SOURCE_IP &lt; patchdeck-host.json</pre>
-    <button type="button" class="btn ghost" onclick="pdCopy('dry-run-command',this)">Copy dry run</button>
-    <p class="hint">Review the plan before repeating the command with <code>--confirm</code>.</p>
+    {{template "restricted-install-steps"}}
+    {{if not .RestrictedNeedsHostKey}}
     <button class="btn primary" hx-post="/hosts/{{.V.ID}}/restricted/verify" hx-target="#restricted-setup-result">Verify connection</button>
     <div id="restricted-setup-result" role="status" aria-live="polite"></div>
+    {{end}}
     {{end}}
     {{with .RestrictedAbort}}
     <details class="source-ip">
@@ -209,7 +226,7 @@
 {{define "source-ip-help"}}
     <details class="source-ip">
       <summary>Find the SSH source IP</summary>
-      <p class="hint">Run on the managed host. Use the IP after <code>from</code>, not the port, in a recent login you can match to PatchDeck. If none matches, don&rsquo;t guess.</p>
+      <p class="hint">Run on the managed host. Use the IP after <code>from</code>, not the port, in a recent login you can match to PatchDeck. If there is no login yet, check recent SSH logs for the pre-authentication connection from your PatchDeck system at the time you added the host. Do not copy an unrelated IP.</p>
       <pre class="mono setup-command" id="source-command">sudo journalctl -u ssh --no-pager | grep -E 'Accepted .* for patchdeck from ' | tail -5</pre>
       <button type="button" class="btn ghost" onclick="pdCopy('source-command',this)">Copy lookup</button>
     </details>

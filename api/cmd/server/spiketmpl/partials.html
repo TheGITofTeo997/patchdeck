@@ -573,7 +573,15 @@
 {{define "i-chevron"}}<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>{{end}}
 
 {{define "deleteconfirm"}}<div class="applyconfirm">
-  <p class="confirm-q">Delete <b>{{.Name}}</b> from PatchDeck? This removes the host and its stored credentials and scan history. This cannot be undone.</p>
+  <p class="confirm-q">Delete <b>{{.Name}}</b> from PatchDeck? This removes the host and its stored credentials and scan history. It does not change the remote machine. This cannot be undone.</p>
+  {{if .Restricted}}
+  <p class="hint"><b>Remove the Restricted setup on the host first.</b> Use the same signed installer version you originally ran, in an administrator session on <b>{{.Name}}</b>. Wait for any update to finish and review the dry run.</p>
+  <pre class="mono setup-command" id="restricted-remove-dry-run">sudo sh patchdeck-installer.sh uninstall-restricted --dry-run</pre>
+  <button type="button" class="btn ghost" onclick="pdCopy('restricted-remove-dry-run',this)">Copy dry run</button>
+  <pre class="mono setup-command" id="restricted-remove-confirm">sudo sh patchdeck-installer.sh uninstall-restricted --confirm</pre>
+  <button type="button" class="btn ghost" onclick="pdCopy('restricted-remove-confirm',this)">Copy uninstall</button>
+  <p class="hint">If the installer asks for <code>--restore-sudo</code>, add it to both commands only if you intend to restore the previous broad sudo access. Stop if the restore fails. Check your admin SSH access before deleting the PatchDeck entry. This does not roll back package updates.</p>
+  {{end}}
   <div class="c-actions">
     <button class="btn danger" hx-post="/hosts/{{.ID}}/delete">Delete host</button>
     <button class="btn ghost" onclick="this.closest('.applyconfirm').remove()">Cancel</button>

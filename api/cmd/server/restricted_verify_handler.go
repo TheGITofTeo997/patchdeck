@@ -88,6 +88,10 @@ func (a *app) nextVerifyRestrictedSetup(w http.ResponseWriter, r *http.Request) 
 		a.restrictedSetupError(w, "The pending Restricted credentials could not be read.")
 		return
 	}
+	if !validRestrictedFingerprint(target.HostKeyPinned) || target.HostKeyPending != "" {
+		a.restrictedSetupError(w, "Approve the SSH host key before verifying this host.")
+		return
+	}
 	if err := a.sshClient.ProbeRestrictedSetup(r.Context(), target, a.secrets, a.hostInstaller); err != nil {
 		a.restrictedSetupError(w, err.Error())
 		return

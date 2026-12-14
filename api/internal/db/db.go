@@ -1084,13 +1084,18 @@ func ListHostKeyAuditEvents(db *sql.DB, hostID string, limit int) ([]models.Host
 }
 
 func AcceptHostKeyPendingFingerprint(db *sql.DB, hostID string) error {
+	return AcceptObservedHostKeyFingerprint(db, hostID, "")
+}
+
+// If expected is supplied, approve precisely the fingerprint shown to the operator.
+func AcceptObservedHostKeyFingerprint(db *sql.DB, hostID, expected string) error {
 	res, err := db.Exec(`
 		UPDATE hosts
 		SET host_key_trusted_fingerprint = host_key_pending_fingerprint,
 			host_key_pinned_fingerprint = CASE WHEN host_key_trust_mode='pinned' THEN host_key_pending_fingerprint ELSE host_key_pinned_fingerprint END,
 			host_key_pending_fingerprint = '',
 			host_key_last_verified_at = ?
-		WHERE id=? AND TRIM(host_key_pending_fingerprint) <> ''`, time.Now().UTC(), hostID)
+		WHERE id=? AND TRIM(host_key_pending_fingerprint) <> '' AND (?='' OR host_key_pending_fingerprint=?)`, time.Now().UTC(), hostID, expected, expected)
 	if err != nil {
 		return err
 	}

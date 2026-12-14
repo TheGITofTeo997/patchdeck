@@ -21,10 +21,13 @@ func AbortRestrictedSetup(ctx context.Context, conn *sql.DB, original, target mo
 
 	const guard = ` WHERE id=? AND setup_mode=? AND address=? AND port=? AND ssh_user=? AND auth_type=?
         AND secret_cipher=? AND host_key_trust_mode=? AND host_key_pinned_fingerprint=? AND host_key_trusted_fingerprint=?
-        AND host_key_pending_fingerprint='' AND NOT EXISTS (SELECT 1 FROM restricted_runs WHERE host_id=hosts.id)`
+        AND host_key_pending_fingerprint=? AND NOT EXISTS (SELECT 1 FROM restricted_runs WHERE host_id=hosts.id)`
 	args := []any{original.ID, models.HostModeRestrictedPending, original.Address, original.Port, original.SSHUser,
-		original.AuthType, original.SecretCipher, original.HostKeyTrustMode, original.HostKeyPinned, original.HostKeyTrusted}
+		original.AuthType, original.SecretCipher, original.HostKeyTrustMode, original.HostKeyPinned, original.HostKeyTrusted, original.HostKeyPending}
 	if conversion {
+		if original.HostKeyPending != "" {
+			return ErrRestrictedSetupChanged
+		}
 		// Staging only changed setup_mode. Never rewrite the original credential or history.
 		if err := checkSetupUpdate(tx.ExecContext(ctx, `DELETE FROM restricted_conversions
             WHERE host_id=? AND auth_type=? AND secret_cipher=? AND pinned_fingerprint=?`,

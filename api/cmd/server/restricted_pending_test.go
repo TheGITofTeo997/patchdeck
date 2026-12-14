@@ -31,3 +31,17 @@ func TestRestrictedOnboardingCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestRestrictedRemovalShowsHostUninstall(t *testing.T) {
+	for _, restricted := range []bool{false, true} {
+		page := exec(t, "deleteconfirm", map[string]any{"ID": "fixture", "Name": "test", "Restricted": restricted})
+		mustContain(t, "Removal warning", page, "It does not change the remote machine.")
+		for _, command := range []string{"uninstall-restricted --dry-run", "uninstall-restricted --confirm", "--restore-sudo"} {
+			if restricted {
+				mustContain(t, "Restricted deletion", page, command)
+			} else {
+				mustNotContain(t, "Standard deletion", page, command)
+			}
+		}
+	}
+}

@@ -160,6 +160,9 @@ func TestAbortRestrictedSetup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := db.SetHostKeyPendingFingerprint(conn, fresh, "SHA256:pending"); err != nil {
+		t.Fatal(err)
+	}
 	token = getToken(fresh, "Discard pending host")
 	post(fresh, cookie, token, "restore", 200, "")
 	if _, err := conn.Exec(`INSERT INTO jobs(id,host_id,cron_expr,host_ids_json) VALUES('job','', 'daily',?)`, `["`+fresh+`"]`); err != nil {

@@ -33,10 +33,12 @@
     {{if not .InstallerAvailable}}<p id="restricted-status" class="formsub">Restricted requires a verified host installer.</p>{{end}}
     {{if and .RestrictedSelected .InstallerAvailable}}
     <div class="actionrow">
-      <a class="btn ghost" href="/installers/patchdeck-installer.sh" download>Download installer</a>
-      <a class="btn ghost" href="/installers/patchdeck-installer.sh.sig" download>Download signature</a>
+      <a class="btn ghost" href="/installers/patchdeck-installer.sh" download onclick="document.getElementById('restricted-install-steps').open=true">Download installer</a>
+      {{template "restricted-signature-link"}}
+      <button class="btn ghost" type="button" disabled aria-describedby="restricted-json-hint">Download host JSON</button>
     </div>
-    <p class="hint">Verify the signature with the trusted release key before running the installer locally as an administrator.</p>
+    <p id="restricted-json-hint" class="hint">Save this host first. Its <code>patchdeck-host.json</code> will be available on the Pending Setup page.</p>
+    {{template "restricted-install-steps"}}
     {{end}}
     {{end}}
 
@@ -64,11 +66,7 @@
         <input id="port" name="port" type="number" min="1" max="65535" value="{{.Port}}" inputmode="numeric">
       </div>
       {{if .RestrictedSelected}}
-      <div class="field">
-        <label for="host_key_pinned_fingerprint">SSH host key fingerprint</label>
-        <input id="host_key_pinned_fingerprint" name="host_key_pinned_fingerprint" value="{{.HostKeyPinned}}" placeholder="SHA256:…" required autocomplete="off" spellcheck="false">
-        <span class="hint">Use the SSH server key fingerprint verified in your administrator session.</span>
-      </div>
+      <p class="hint">PatchDeck detects the SSH host key after saving. Compare its fingerprint with the one from your administrator session and approve it before verifying the connection.</p>
       {{else}}
       <div class="field">
         <label for="ssh_user">SSH user</label>

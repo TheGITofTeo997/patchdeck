@@ -177,7 +177,9 @@ func (a *app) createPendingRestrictedHost(w http.ResponseWriter, r *http.Request
 	}
 	req := formHostReq(r)
 	req.SSHUser = "patchdeck"
-	req.HostKeyTrustMode = "pinned"
+	// The shared validator accepts an empty fingerprint under TOFU only. The
+	// persisted host below is explicitly PINNED with no key, never TOFU.
+	req.HostKeyTrustMode, req.HostKeyPinned = "tofu", ""
 	normalizeHostRequest(&req)
 	checks, skip := formChecks(r), formSkip(r)
 	showError := func(message string) {
@@ -190,10 +192,6 @@ func (a *app) createPendingRestrictedHost(w http.ResponseWriter, r *http.Request
 	}
 	if (req.AuthType != "key" && req.AuthType != models.AuthAppKey) || req.Password != "" || req.SudoPassword != "" {
 		showError("Restricted requires an SSH key. Remove any login or sudo password.")
-		return
-	}
-	if !validRestrictedFingerprint(req.HostKeyPinned) {
-		showError("Enter the SHA256 fingerprint of the host SSH key verified from your administrator session.")
 		return
 	}
 	if msg := validateHostRequest(req); msg != "" {
@@ -214,7 +212,7 @@ func (a *app) createPendingRestrictedHost(w http.ResponseWriter, r *http.Request
 	h := models.Host{Name: req.Name, Address: req.Address, Port: req.Port, SSHUser: req.SSHUser,
 		AuthType: req.AuthType, SecretCipher: enc, SetupMode: models.HostModeRestrictedPending,
 		ChecksEnabled: checks, AutoUpdatePolicy: "manual", SkipScheduledApply: skip,
-		HostKeyRequired: true, HostKeyTrustMode: "pinned", HostKeyPinned: req.HostKeyPinned}
+		HostKeyRequired: true, HostKeyTrustMode: "pinned"}
 	id, err := db.CreateHost(a.db, h)
 	if err != nil {
 		msg := "Failed to create pending host."
@@ -227,6 +225,8 @@ func (a *app) createPendingRestrictedHost(w http.ResponseWriter, r *http.Request
 	_ = db.UpdateHostOperationalControls(a.db, id, checks, "manual", skip)
 	_ = db.UpdateHostTags(a.db, id, req.Tags)
 	_ = db.RecordActivity(a.db, id, req.Name, "host_added", "Host added with Restricted setup pending")
+	h.ID = id
+	a.captureRestrictedHostKey(r.Context(), h)
 	w.Header().Set("HX-Redirect", "/hosts/"+id)
 	w.WriteHeader(http.StatusOK)
 }
@@ -379,7 +379,7 @@ func (a *app) nextHostDeleteConfirm(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "host not found", http.StatusNotFound)
 		return
 	}
-	a.renderNext(w, "deleteconfirm", map[string]any{"ID": host.ID, "Name": host.Name})
+	a.renderNext(w, "deleteconfirm", map[string]any{"ID": host.ID, "Name": host.Name, "Restricted": host.SetupMode == models.HostModeRestricted})
 }
 
 // nextHostDelete removes a host and HX-redirects to the dashboard.
@@ -422,8 +422,17 @@ func (a *app) nextHostNotifPrefs(w http.ResponseWriter, r *http.Request) {
 // it, which pins that fingerprint. Reused for re-checking after a key rotation.
 func (a *app) nextHostVerify(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	checker := a.sshClient.WithTimeouts(a.cfg.ConnectivityTimeout, a.cfg.ConnectivityTimeout)
-	_ = a.probeConnectivity(checker, id) // side effect: captures pending key (or verifies)
+	h, err := db.GetHost(a.db, id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if h.SetupMode == models.HostModeRestrictedPending {
+		a.captureRestrictedHostKey(r.Context(), h)
+	} else {
+		checker := a.sshClient.WithTimeouts(a.cfg.ConnectivityTimeout, a.cfg.ConnectivityTimeout)
+		_ = a.probeConnectivity(checker, id) // side effect: captures pending key (or verifies)
+	}
 	w.Header().Set("HX-Redirect", "/hosts/"+id)
 	w.WriteHeader(http.StatusOK)
 }
@@ -437,7 +446,11 @@ func (a *app) nextHostKeyAccept(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if pending := strings.TrimSpace(host.HostKeyPending); pending != "" {
-		if err := db.AcceptHostKeyPendingFingerprint(a.db, id); err == nil {
+		if host.SetupMode == models.HostModeRestrictedPending && r.PostFormValue("fingerprint") != pending {
+			http.Error(w, "The presented fingerprint changed. Refresh and review it again.", http.StatusConflict)
+			return
+		}
+		if err := db.AcceptObservedHostKeyFingerprint(a.db, id, pending); err == nil {
 			_ = db.RecordHostKeyAudit(a.db, id, "host_key_rotation_accepted", host.HostKeyTrusted, pending, "operator accepted new host key fingerprint (web UI)")
 		}
 	}

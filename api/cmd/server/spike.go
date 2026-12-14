@@ -516,8 +516,13 @@ func (a *app) nextDetail(w http.ResponseWriter, r *http.Request) {
 	v.StoppedMsg, v.StoppedErr = a.takeStoppedNote(id)
 	host, _ := db.GetHost(a.db, id)
 	prefs, _ := db.GetHostNotificationPrefs(a.db, id)
+	needsRestrictedKey := false
+	if v.SetupPending {
+		target, conversion, err := db.RestrictedVerificationTarget(r.Context(), a.db, host)
+		needsRestrictedKey = err == nil && !conversion && target.HostKeyPinned == ""
+	}
 	a.renderNext(w, "detail.html", map[string]any{"V": v, "Snap": snap, "Host": host, "Prefs": prefs,
-		"RestrictedAbort": a.restrictedAbortForm(r, host), "InstallerAvailable": a.hostInstaller != nil,
+		"RestrictedAbort": a.restrictedAbortForm(r, host), "InstallerAvailable": a.hostInstaller != nil, "RestrictedNeedsHostKey": needsRestrictedKey,
 		"CanBeginRestricted": a.hostInstaller != nil && host.AllowsStandardSSH() && host.HostKeyPending == ""})
 }
 

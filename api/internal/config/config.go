@@ -91,7 +91,7 @@ func Load() (Config, error) {
 	}
 	cfg := Config{
 		HomepageToken:       os.Getenv("PATCHDECK_HOMEPAGE_TOKEN"),
-		AppVersion:          envOr("PATCHDECK_VERSION", "2.15.1"),
+		AppVersion:          envOr("PATCHDECK_VERSION", "2.15.2"),
 		Port:                port,
 		DatabasePath:        envOr("PATCHDECK_DB_PATH", "/data/patchdeck.db"),
 		MasterKey:           os.Getenv("PATCHDECK_MASTER_KEY"),
