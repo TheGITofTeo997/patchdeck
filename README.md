@@ -61,7 +61,7 @@ docker compose ps
 
 4. Open **`https://YOUR_SERVER_IP:6070`** and create the first administrator. The built-in certificate is self-signed. For an HTTPS reverse proxy set `PATCHDECK_TLS=false` and proxy to the HTTP port. The browser-facing URL should still use HTTPS, including for secure session cookies. Keep the dashboard on a trusted network or VPN.
 
-For a **local build**, keep the original Compose build settings and run `docker compose up -d --build patchdeck`. Build from a checkout or the [2.15.0 Docker source ZIP](releases/patchdeck-2.15.0-docker.zip); the ZIP is not a prebuilt image. Go and Node do not need to be installed on the deployment host. See the [Docker guide](README-DOCKER.md) and [ARM64 notes](README-DOCKER-ARM64.md).
+For a **local build**, keep the original Compose build settings and run `docker compose up -d --build patchdeck`. Build from a checkout or the [2.15.1 Docker source ZIP](releases/patchdeck-2.15.1-docker.zip); the ZIP is not a prebuilt image. Go and Node do not need to be installed on the deployment host. See the [Docker guide](README-DOCKER.md) and [ARM64 notes](README-DOCKER-ARM64.md).
 
 ## Standard and Restricted hosts
 
