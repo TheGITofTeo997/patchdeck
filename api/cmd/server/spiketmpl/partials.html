@@ -1,5 +1,5 @@
 {{define "styles"}}<style>
-  /* Patchdeck UI — frosted glass over soft teal and blue light, one teal accent (the logo's).
+  /* PatchDeck UI — frosted glass over soft teal and blue light, one teal accent (the logo's).
      Layout: fixed sidebar + fluid content on desktop; top bar + stacked content on phones. */
   :root{
     --ground:#e6ecef;--side:rgba(255,255,255,.5);--surface:rgba(255,255,255,.62);
@@ -61,7 +61,7 @@
   @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
   @media (prefers-reduced-motion:reduce){.app{animation:none}}
   .brand{display:flex;align-items:center;gap:10px}
-  /* Brand mark = the original Patchdeck logo, recolored to the accent via an alpha mask. */
+  /* Brand mark = the original PatchDeck logo, recolored to the accent via an alpha mask. */
   .mark{width:24px;height:24px;flex:none;background:var(--accent);-webkit-mask:url(/assets/logo.png) center/contain no-repeat;mask:url(/assets/logo.png) center/contain no-repeat}
   .brand b{font-weight:600;font-size:16px;letter-spacing:-.01em}
 
@@ -170,6 +170,15 @@
   .themebtn svg[hidden]{display:none}
   .nav{display:flex;align-items:center;gap:8px}
 
+  .host-address summary{display:inline-flex;align-items:center;gap:5px;min-height:26px;padding:0 4px;vertical-align:middle;cursor:pointer;list-style:none;border-radius:4px}
+  .host-address summary::-webkit-details-marker{display:none}
+  .host-address summary:hover{color:var(--ink)}
+  .host-address summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .host-address summary .ico{width:14px;height:14px;flex:none}
+  .host-address-mask{filter:blur(2px);user-select:none}
+  .host-address[open] .host-address-mask{display:none}
+  .host-address-value{vertical-align:middle}
+
   /* ---------- Host list (rows on desktop, compact cards on phones) ---------- */
   .listhead{display:none}
   .sec{display:flex;align-items:baseline;gap:8px;margin:24px 0 8px}
@@ -185,6 +194,7 @@
   .card:only-child{border-radius:12px}
   .c-top{display:contents}
   .host{grid-area:host;display:flex;align-items:center;gap:10px;min-width:0}
+  .host-marker{display:inline-grid;place-items:center;flex:0 0 20px;width:20px;height:20px;font-size:15px;line-height:1}
   .host .ico{width:14px;height:14px;color:var(--muted)}
   .os{grid-area:os;align-self:center;font-family:var(--fmono);font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
   .hn{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -523,7 +533,7 @@
 {{/* sidebar — the app's main navigation. Fixed column on desktop, top bar on phones.
      Called with the active page key: "dash", "activity", "schedules", "settings" or "add". */}}
 {{define "sidebar"}}<aside class="side">
-  <a class="brand" href="/" aria-label="Patchdeck home"><span class="mark"></span><b>Patchdeck</b></a>
+  <a class="brand" href="/" aria-label="PatchDeck home"><span class="mark"></span><b>PatchDeck</b></a>
   <a class="side-add" href="/add" title="Add host"{{if eq . "add"}} aria-current="page"{{end}}>{{template "i-plus"}}<span>Add host</span></a>
   <span class="side-label">Workspace</span>
   <nav class="side-nav" aria-label="Main">
@@ -547,11 +557,12 @@
 {{define "i-shield"}}<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>{{end}}
 {{define "i-bell"}}<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>{{end}}
 {{define "i-key"}}<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></svg>{{end}}
+{{define "i-eye"}}<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>{{end}}
 {{define "i-lock"}}<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>{{end}}
 {{define "i-chevron"}}<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>{{end}}
 
 {{define "deleteconfirm"}}<div class="applyconfirm">
-  <p class="confirm-q">Delete <b>{{.Name}}</b> from Patchdeck? This removes the host and its stored credentials and scan history. This cannot be undone.</p>
+  <p class="confirm-q">Delete <b>{{.Name}}</b> from PatchDeck? This removes the host and its stored credentials and scan history. This cannot be undone.</p>
   <div class="c-actions">
     <button class="btn danger" hx-post="/hosts/{{.ID}}/delete">Delete host</button>
     <button class="btn ghost" onclick="this.closest('.applyconfirm').remove()">Cancel</button>
@@ -559,12 +570,12 @@
 </div>{{end}}
 
 
-{{/* stoppedsec — host page: services Patchdeck saw stop after its own apply or restart (v2.13.5).
+{{/* stoppedsec — host page: services PatchDeck saw stop after its own apply or restart (v2.13.5).
      Each clears on its own when a scan finds it running again; Try again restarts it and checks
      30 s later; Dismiss forgets it. */}}
 {{define "stoppedsec"}}{{if .Stopped}}
   <div class="section-h">Stopped services ({{len .Stopped}})</div>
-  <p class="formsub" style="margin:0 0 7px">These weren&rsquo;t failed before Patchdeck updated or restarted something on this host, and have stopped since. Each one clears on its own once a scan finds it running again.</p>
+  <p class="formsub" style="margin:0 0 7px">These weren&rsquo;t failed before PatchDeck updated or restarted something on this host, and have stopped since. Each one clears on its own once a scan finds it running again.</p>
   {{range .Stopped}}<div class="actionrow" style="align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 8px">
     <span class="pill crit">{{.Unit}}</span>
     <span class="muted">after {{if eq .Cause "restart"}}a restart{{else}}an update{{end}} &middot; {{.Since.Local.Format "Jan 2 15:04"}}</span>
@@ -582,6 +593,7 @@
 {{define "card"}}<article id="card-{{.ID}}" class="card {{if .Attn}}attn{{else}}calm{{end}}" data-name="{{.Name}}" data-addr="{{.Address}}" data-tags="{{range .Tags}}{{.}} {{end}}" data-attn="{{if .Attn}}1{{else}}0{{end}}" data-updates="{{if gt .UpdateCount 0}}1{{else}}0{{end}}" data-reboot="{{if .RebootAny}}1{{else}}0{{end}}" data-restart="{{if .RestartOnly}}1{{else}}0{{end}}" data-updcount="{{.UpdateCount}}" data-seccount="{{.SecurityCount}}"{{if .Busy}} data-busy="1"{{end}}{{if .IsSelf}} data-self="1"{{end}}{{if or .Unverified .PendingKey .SetupPending}} data-locked="1"{{end}} data-fits="{{.Fits}}">
   <div class="c-top">
     <span class="host">
+      {{with hostGlyph .Icon}}<span class="host-marker" aria-hidden="true">{{.}}</span>{{end}}
       {{/* A card re-rendered into its busy form keeps the dot it already has (hx-preserve) instead of
            re-checking the host over SSH: a bulk action re-renders every card at once. The card
            refreshed when the action finishes re-checks, so the dot stays current (e.g. after a reboot). */}}
@@ -589,7 +601,11 @@
       <a class="hn" href="/hosts/{{.ID}}">{{.Name}}</a>
       {{if and .Restricted (not (or .SetupPending .Unverified .PendingKey))}}<span role="img" aria-label="Restricted mode" title="Restricted mode">{{template "i-lock"}}</span>{{end}}
     </span>
-    <span class="os">{{if .OSShort}}{{.OSShort}}{{else}}{{.Address}}{{end}}</span>
+    {{if .OSShort}}<span class="os">{{.OSShort}}</span>
+    {{else if .Address}}<details class="os host-address">
+      <summary aria-label="Host address for {{.Name}}">{{template "i-eye"}}<span class="host-address-mask" aria-hidden="true">••••••</span></summary>
+      <span class="host-address-value">{{.Address}}</span>
+    </details>{{end}}
   </div>
   {{if .Tags}}<div class="tags">{{range .Tags}}<span class="tag">{{.}}</span>{{end}}</div>{{end}}
   <div class="signal">{{if or .Unverified .PendingKey .SetupPending}}<span class="pill warn">{{template "i-shield"}} {{if .SetupPending}}Pending Setup{{else if .PendingKey}}Key awaiting approval{{else}}Awaiting approval{{end}}</span>{{else}}{{template "signal" .}}{{end}}</div>
@@ -834,10 +850,10 @@
   </div>
 </div>{{end}}
 
-{{/* taskbanner — a task a Patchdeck restart cut short. Nothing restarts on its own: the operator
+{{/* taskbanner — a task a PatchDeck restart cut short. Nothing restarts on its own: the operator
      resumes the hosts that never ran, or dismisses it. */}}
 {{define "taskbanner"}}<div id="tb-{{.ID}}" class="applyconfirm" style="margin-top:12px">
-  <p class="confirm-q"><b>{{.What}}</b> was cut short by a Patchdeck restart: {{.OK}} done{{if .Failed}}, {{.Failed}} failed{{end}}{{if .Resumed}}, {{.Resumed}} resumed{{end}}, <b>{{.Not}} not run</b>{{if .Hosts}} ({{.Hosts}}){{end}}.</p>
+  <p class="confirm-q"><b>{{.What}}</b> was cut short by a PatchDeck restart: {{.OK}} done{{if .Failed}}, {{.Failed}} failed{{end}}{{if .Resumed}}, {{.Resumed}} resumed{{end}}, <b>{{.Not}} not run</b>{{if .Hosts}} ({{.Hosts}}){{end}}.</p>
   <div class="c-actions">
     <button class="btn primary" hx-post="/tasks/{{.ID}}/resume" hx-target="#tb-{{.ID}}" hx-swap="outerHTML">Resume remaining</button>
     <button class="btn ghost" hx-post="/tasks/{{.ID}}/dismiss" hx-target="#tb-{{.ID}}" hx-swap="outerHTML">Dismiss</button>
@@ -975,7 +991,7 @@
 </script>{{end}}
 
 {{define "smartrestartconfirm"}}<div class="applyconfirm">
-  <p class="confirm-q">Restart the <b>{{.Count}}</b> flagged service{{if ne .Count 1}}s{{end}} on <b>{{.Name}}</b>? Patchdeck picks the right method for each unit &mdash; a clean restart where it&rsquo;s safe, needrestart&rsquo;s coordinated handler where a naive restart would sever the session.</p>
+  <p class="confirm-q">Restart the <b>{{.Count}}</b> flagged service{{if ne .Count 1}}s{{end}} on <b>{{.Name}}</b>? PatchDeck picks the right method for each unit &mdash; a clean restart where it&rsquo;s safe, needrestart&rsquo;s coordinated handler where a naive restart would sever the session.</p>
   {{if .Disruptive}}<p class="confirm-q" style="color:var(--warn)">Heads up &mdash; {{len .Disruptive}} of these may briefly drop your SSH session or bounce containers as they restart: <b>{{range $i, $s := .Disruptive}}{{if $i}}, {{end}}{{$s}}{{end}}</b>. They&rsquo;re restarted detached so a connection flap can&rsquo;t interrupt them.</p>{{end}}
   <p class="formsub">Anything that comes back still flagged after this moves to &ldquo;reboot required&rdquo; automatically &mdash; you won&rsquo;t have to guess which need a reboot.</p>
   <div class="c-actions">
@@ -985,7 +1001,7 @@
 </div>{{end}}
 
 {{define "bulkprotect"}}<div id="bulkprotect-{{.ID}}" class="bulkprotect">
-  {{if .IsSelf}}<span class="pill">{{template "i-shield"}} Auto-excluded from &ldquo;Reboot all&rdquo; &mdash; this is the Patchdeck host</span>
+  {{if .IsSelf}}<span class="pill">{{template "i-shield"}} Auto-excluded from &ldquo;Reboot all&rdquo; &mdash; this is the PatchDeck host</span>
   {{else}}<label class="checkrow"><input type="checkbox"{{if .ExcludeFromBulk}} checked{{end}} hx-post="/hosts/{{.ID}}/exclude-bulk" hx-target="#bulkprotect-{{.ID}}" hx-swap="outerHTML"><span class="ctext"><b>Protect from &ldquo;Reboot all&rdquo;</b> &mdash; keep this host out of fleet-wide reboots.</span></label>{{end}}
 </div>{{end}}
 
@@ -1004,7 +1020,7 @@
 
 {{define "shutdownconfirm"}}<div class="applyconfirm">
   <p class="confirm-q">Power off <b>{{.Name}}</b>? It will shut down and <b>won&rsquo;t come back</b> until it&rsquo;s powered on again by other means.</p>
-  {{if .Self}}<p class="confirm-q" style="color:var(--warn)">This is the host Patchdeck runs on &mdash; powering it off takes Patchdeck down with it until the machine is powered back on.</p>{{end}}
+  {{if .Self}}<p class="confirm-q" style="color:var(--warn)">This is the host PatchDeck runs on &mdash; powering it off takes PatchDeck down with it until the machine is powered back on.</p>{{end}}
   <div class="c-actions">
     <button class="btn danger" hx-post="/hosts/{{.ID}}/shutdown" hx-target="#{{.Out}}" hx-swap="innerHTML">Shut down</button>
     <button class="btn ghost" onclick="this.closest('.applyconfirm').remove()">Cancel</button>
@@ -1012,8 +1028,8 @@
 </div>{{end}}
 
 {{define "rebootconfirm"}}<div class="applyconfirm">
-  <p class="confirm-q">Reboot <b>{{.Name}}</b> now? The host drops offline for a minute or two while it restarts. Patchdeck will watch for it to come back.</p>
-  {{if .Self}}<p class="confirm-q" style="color:var(--warn)">This is the host Patchdeck runs on &mdash; rebooting it restarts Patchdeck too. Reload this page once it&rsquo;s back: Patchdeck picks its recovery watch back up and re-scans it.</p>{{end}}
+  <p class="confirm-q">Reboot <b>{{.Name}}</b> now? The host drops offline for a minute or two while it restarts. PatchDeck will watch for it to come back.</p>
+  {{if .Self}}<p class="confirm-q" style="color:var(--warn)">This is the host PatchDeck runs on &mdash; rebooting it restarts PatchDeck too. Reload this page once it&rsquo;s back: PatchDeck picks its recovery watch back up and re-scans it.</p>{{end}}
   <div class="c-actions">
     <button class="btn danger" hx-post="/tasks" hx-vals='{"kind":"reboot","host":"{{.ID}}"}' hx-target="#{{.Out}}" hx-swap="innerHTML">Reboot host</button>
     <button class="btn ghost" onclick="this.closest('.applyconfirm').remove()">Cancel</button>

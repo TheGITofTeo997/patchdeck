@@ -34,6 +34,8 @@ var nextTmpl = template.Must(template.New("next").Funcs(template.FuncMap{
 	"evtTone":    eventTone,
 	"evtLabel":   eventLabel,
 	"dict":       tmplDict,
+	"hostIcons":  func() []hostIconOption { return hostIconOptions },
+	"hostGlyph":  hostIconGlyph,
 }).ParseFS(nextTmplFS, "spiketmpl/*.html"))
 
 // tmplDict builds a map from alternating key/value args, so a template can pass a small
@@ -53,6 +55,7 @@ func isSecuritySource(source string) bool { return models.IsSecuritySource(sourc
 
 // nextHostView is the per-host summary a dashboard card renders — signal at rest.
 type nextHostView struct {
+	Icon                       string
 	SetupPending, Restricted   bool
 	ID, Name, Address          string
 	HasScan                    bool
@@ -223,7 +226,7 @@ func (a *app) nextHostViews() ([]nextHostView, error) {
 	stopped, _ := db.ListStoppedUnits(a.db)
 	out := make([]nextHostView, 0, len(hosts))
 	for _, h := range hosts {
-		v := nextHostView{ID: h.ID, Name: h.Name, Address: h.Address}
+		v := nextHostView{ID: h.ID, Name: h.Name, Address: h.Address, Icon: h.Icon}
 		setHostMeta(&v, h)
 		if s, ok := byID[h.ID]; ok {
 			fillFromSnapshot(&v, s)
@@ -258,7 +261,7 @@ func (a *app) nextHostView(id string) (nextHostView, models.ScanSnapshot, error)
 	if err != nil {
 		return nextHostView{}, models.ScanSnapshot{}, err
 	}
-	v := nextHostView{ID: h.ID, Name: h.Name, Address: h.Address}
+	v := nextHostView{ID: h.ID, Name: h.Name, Address: h.Address, Icon: h.Icon}
 	setHostMeta(&v, h)
 	var snap models.ScanSnapshot
 	snaps, _ := db.ListScanSnapshots(a.db)

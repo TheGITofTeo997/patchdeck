@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 {{template "pwahead"}}
-<title>{{.V.Name}} · Patchdeck</title>
+<title>{{.V.Name}} · PatchDeck</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -121,7 +121,7 @@
     </div>
     {{else}}
     <div class="section-h">Approve host key</div>
-    <div class="formsub" style="margin-bottom:11px">Review this SSH host key and approve it to let Patchdeck connect and scan. Only approve a fingerprint you trust.</div>
+    <div class="formsub" style="margin-bottom:11px">Review this SSH host key and approve it to let PatchDeck connect and scan. Only approve a fingerprint you trust.</div>
     <div class="field"><label>Presented fingerprint</label><div class="mono" style="word-break:break-all;padding:7px 9px">{{.Host.HostKeyPending}}</div></div>
     <div class="actionrow">
       <button class="btn primary" hx-post="/hosts/{{.V.ID}}/host-key/accept">Approve &amp; enable</button>
@@ -130,14 +130,14 @@
     {{end}}
   {{else if .V.Unverified}}
     <div class="section-h">Awaiting approval</div>
-    <div class="formsub" style="margin-bottom:11px">This host hasn&rsquo;t been verified yet. Fetch its SSH host key so you can review and approve the first connection before Patchdeck scans it.</div>
+    <div class="formsub" style="margin-bottom:11px">This host hasn&rsquo;t been verified yet. Fetch its SSH host key so you can review and approve the first connection before PatchDeck scans it.</div>
     <div class="actionrow">
       <button class="btn primary" hx-post="/hosts/{{.V.ID}}/verify">Fetch host key</button>
     </div>
   {{end}}
 
   {{if .V.IsSelf}}
-  <div class="selfnote">{{template "i-shield"}} <span>This host runs Patchdeck. It&rsquo;s kept out of &ldquo;Reboot all&rdquo; &mdash; rebooting it restarts Patchdeck itself, so it can&rsquo;t watch its own recovery (it reconnects on its own once it&rsquo;s back).</span></div>
+  <div class="selfnote">{{template "i-shield"}} <span>This host runs PatchDeck. It&rsquo;s kept out of &ldquo;Reboot all&rdquo; &mdash; rebooting it restarts PatchDeck itself, so it can&rsquo;t watch its own recovery (it reconnects on its own once it&rsquo;s back).</span></div>
   {{end}}
 
   {{if .V.RebootAny}}
@@ -164,7 +164,7 @@
 
   {{if .V.AtRebootServices}}
   <div class="section-h">Clears at next reboot ({{len .V.AtRebootServices}})</div>
-  <p class="formsub" style="margin:0 0 7px">Restarting these on a running host isn&rsquo;t safe (it re-runs a job, ends sessions or breaks a shutdown helper), so Patchdeck leaves them alone. They pick up the update at the next reboot &mdash; nothing to do now.</p>
+  <p class="formsub" style="margin:0 0 7px">Restarting these on a running host isn&rsquo;t safe (it re-runs a job, ends sessions or breaks a shutdown helper), so PatchDeck leaves them alone. They pick up the update at the next reboot &mdash; nothing to do now.</p>
   <div class="units">{{range .V.AtRebootServices}}<span class="pill muted">{{.}}</span>{{end}}</div>
   {{end}}
 

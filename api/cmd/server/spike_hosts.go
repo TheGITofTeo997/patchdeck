@@ -23,6 +23,7 @@ import (
 // hostFormView carries the values a host add/edit form renders. Secrets are never
 // prefilled (write-only): a blank secret on edit keeps the stored one.
 type hostFormView struct {
+	Icon                                               string
 	Mode                                               string // "new" | "edit"
 	ID, Name, Address                                  string
 	Port                                               int
@@ -253,14 +254,14 @@ func (a *app) nextHostEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	stored, _ := decodeHostSecrets(a.secrets, host.SecretCipher)
 	a.renderHostForm(w, withStored(hostFormView{
-		Mode: "edit", ID: host.ID, Name: host.Name, Address: host.Address, Port: host.Port,
+		Mode: "edit", ID: host.ID, Name: host.Name, Address: host.Address, Port: host.Port, Icon: host.Icon,
 		SSHUser: host.SSHUser, AuthType: host.AuthType, HostKeyTrustMode: mode, HostKeyPinned: host.HostKeyPinned,
 		Tags: strings.Join(host.Tags, ", "), ChecksEnabled: host.ChecksEnabled, SkipScheduledApply: host.SkipScheduledApply,
 	}, stored))
 }
 
 func restrictedEditView(host models.Host) hostFormView {
-	return hostFormView{Mode: "edit", RestrictedEdit: true, ID: host.ID, Name: host.Name,
+	return hostFormView{Mode: "edit", RestrictedEdit: true, ID: host.ID, Name: host.Name, Icon: host.Icon,
 		Tags: strings.Join(host.Tags, ", "), ChecksEnabled: host.ChecksEnabled, SkipScheduledApply: host.SkipScheduledApply}
 }
 
@@ -277,13 +278,23 @@ func (a *app) nextHostUpdate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
+	icon, err := submittedHostIcon(r.PostForm)
+	if err != nil {
+		http.Error(w, "Unknown host icon", http.StatusBadRequest)
+		return
+	}
+	selectedIcon := existing.Icon
+	if icon != nil {
+		selectedIcon = *icon
+	}
 	if !existing.AllowsStandardSSH() {
 		view := restrictedEditView(existing)
+		view.Icon = selectedIcon
 		name := strings.TrimSpace(r.PostForm.Get("name"))
 		tags, checks, skip := splitTags(r.PostForm.Get("tags")), formChecks(r), formSkip(r)
 		if name == "" {
 			view.Err = "Enter a host name."
-		} else if err := db.UpdateRestrictedHostMetadata(a.db, id, name, tags, checks, skip); err != nil {
+		} else if err := db.UpdateRestrictedHostMetadata(a.db, id, name, tags, checks, skip, icon); err != nil {
 			view.Err = "The host configuration changed. Refresh and try again."
 		}
 		if view.Err != "" {
@@ -295,6 +306,11 @@ func (a *app) nextHostUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	req := formHostReq(r)
 	checks, skip := formChecks(r), formSkip(r)
+	editView := func(message string) hostFormView {
+		v := formViewFromReq("edit", id, req, checks, skip, message)
+		v.Icon = selectedIcon
+		return v
+	}
 	req.Name = strings.TrimSpace(req.Name)
 	req.Address = strings.TrimSpace(req.Address)
 	req.SSHUser = strings.TrimSpace(req.SSHUser)
@@ -322,7 +338,7 @@ func (a *app) nextHostUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	stored, err := decodeHostSecrets(a.secrets, existing.SecretCipher)
 	if err != nil {
-		a.renderHostForm(w, formViewFromReq("edit", id, req, checks, skip, "Failed to read existing host credentials."))
+		a.renderHostForm(w, editView("Failed to read existing host credentials."))
 		return
 	}
 	removed := mergeHostSecrets(&req, stored)
@@ -331,21 +347,21 @@ func (a *app) nextHostUpdate(w http.ResponseWriter, r *http.Request) {
 	req.HostKeyTrustMode = "tofu"
 	req.HostKeyPinned = ""
 	if msg := validateHostRequest(req); msg != "" {
-		a.renderHostForm(w, withStored(formViewFromReq("edit", id, req, checks, skip, msg), stored))
+		a.renderHostForm(w, withStored(editView(msg), stored))
 		return
 	}
 	enc, err := encryptHostSecrets(a.secrets, req)
 	if err != nil {
-		a.renderHostForm(w, formViewFromReq("edit", id, req, checks, skip, "Failed to encrypt host credentials."))
+		a.renderHostForm(w, editView("Failed to encrypt host credentials."))
 		return
 	}
 	updated := models.Host{ID: id, Name: req.Name, Address: req.Address, Port: req.Port, SSHUser: req.SSHUser, AuthType: req.AuthType, SecretCipher: enc}
-	if err := db.UpdateHost(a.db, updated); err != nil {
+	if err := db.UpdateHostWithIcon(a.db, updated, icon); err != nil {
 		msg := "Failed to update host."
 		if errors.Is(err, db.ErrHostExists) {
 			msg = "A host with the same address, port and SSH user already exists."
 		}
-		a.renderHostForm(w, formViewFromReq("edit", id, req, checks, skip, msg))
+		a.renderHostForm(w, editView(msg))
 		return
 	}
 	if err := db.UpdateHostOperationalControls(a.db, id, checks, existing.AutoUpdatePolicy, skip); err != nil {

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 {{template "pwahead"}}
-<title>Schedules · Patchdeck</title>
+<title>Schedules · PatchDeck</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -59,7 +59,7 @@
           {{range .Hosts}}<label class="checkrow"><input type="checkbox" name="host_ids" value="{{.ID}}"{{if index $.Selected .ID}} checked{{end}}><span class="ctext"><b>{{.Name}}</b></span></label>{{end}}
         </div>
       </div>
-      <div id="tgt-all" class="field"><span class="hint">Every host Patchdeck manages <b>at the time it runs</b>, including hosts you add later.</span></div>
+      <div id="tgt-all" class="field"><span class="hint">Every host PatchDeck manages <b>at the time it runs</b>, including hosts you add later.</span></div>
       <div class="field">
         <label for="mode">Mode</label>
         <select id="mode" name="mode">
