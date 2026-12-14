@@ -177,7 +177,10 @@
   .host-address summary .ico{width:14px;height:14px;flex:none}
   .host-address-mask{filter:blur(2px);user-select:none}
   .host-address[open] .host-address-mask{display:none}
-  .host-address-value{vertical-align:middle}
+  .host-address summary{max-width:100%;white-space:nowrap;box-sizing:border-box}
+  .host-address-value{display:none;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .host-address[open] .host-address-value{display:block}
+  .host-address-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
   /* ---------- Host list (rows on desktop, compact cards on phones) ---------- */
   .listhead{display:none}
@@ -197,7 +200,11 @@
   .card.has-host-icon{--host-icon-size:40px;grid-template-columns:var(--host-icon-size) minmax(0,1fr) auto;grid-template-areas:"icon host os" "icon tags tags" "signal signal signal" "actions actions actions" "scan scan scan"}
   .host-art{grid-area:icon;align-self:center;display:grid;place-items:center;width:var(--host-icon-size);height:var(--host-icon-size)}
   .host-marker-img{display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;border-radius:8px}
-  .host-marker{font-size:calc(var(--host-icon-size) * .64);line-height:1}
+  .host-icon-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .host-icon-controls .host-icon-preview{display:block;width:40px;height:40px;flex:none;object-fit:contain}
+  .field .host-icon-controls input[type=file]{min-width:0;width:100%;max-width:23rem;height:auto;padding:5px;font:inherit;color:var(--ink-2)}
+  .field .host-icon-controls input[type=file]::file-selector-button{font:inherit;margin-inline-end:8px;padding:5px 9px;border:1px solid var(--border-2);border-radius:6px;color:var(--ink);background:var(--surface-2);cursor:pointer}
+  .field .host-icon-controls input[type=file]::file-selector-button:hover{background:var(--raised)}
   .host .ico{width:14px;height:14px;color:var(--muted)}
   .os{grid-area:os;align-self:center;font-family:var(--fmono);font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
   .hn{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -594,9 +601,9 @@
 
 {{define "dot"}}<span id="dot-{{.HostID}}" class="dot {{if .Connected}}dot-up{{else}}dot-down{{end}}" title="{{if .Connected}}reachable{{else}}unreachable{{end}}" aria-label="{{if .Connected}}reachable{{else}}unreachable{{end}}"></span>{{end}}
 
-{{define "card"}}{{$glyph := hostGlyph .Icon}}<article id="card-{{.ID}}" class="card {{if .Attn}}attn{{else}}calm{{end}}{{if or .HasCustomIcon $glyph}} has-host-icon{{end}}" data-name="{{.Name}}" data-addr="{{.Address}}" data-tags="{{range .Tags}}{{.}} {{end}}" data-attn="{{if .Attn}}1{{else}}0{{end}}" data-updates="{{if gt .UpdateCount 0}}1{{else}}0{{end}}" data-reboot="{{if .RebootAny}}1{{else}}0{{end}}" data-restart="{{if .RestartOnly}}1{{else}}0{{end}}" data-updcount="{{.UpdateCount}}" data-seccount="{{.SecurityCount}}"{{if .Busy}} data-busy="1"{{end}}{{if .IsSelf}} data-self="1"{{end}}{{if or .Unverified .PendingKey .SetupPending}} data-locked="1"{{end}} data-fits="{{.Fits}}">
-  {{if or .HasCustomIcon $glyph}}<div class="host-art" aria-hidden="true">
-    {{if .HasCustomIcon}}<img class="host-marker-img" src="/hosts/{{.ID}}/icon.png" alt="" width="52" height="52" loading="lazy" decoding="async">{{else}}<span class="host-marker" aria-hidden="true">{{$glyph}}</span>{{end}}
+{{define "card"}}<article id="card-{{.ID}}" class="card {{if .Attn}}attn{{else}}calm{{end}}{{if .HasCustomIcon}} has-host-icon{{end}}" data-name="{{.Name}}" data-addr="{{.Address}}" data-tags="{{range .Tags}}{{.}} {{end}}" data-attn="{{if .Attn}}1{{else}}0{{end}}" data-updates="{{if gt .UpdateCount 0}}1{{else}}0{{end}}" data-reboot="{{if .RebootAny}}1{{else}}0{{end}}" data-restart="{{if .RestartOnly}}1{{else}}0{{end}}" data-updcount="{{.UpdateCount}}" data-seccount="{{.SecurityCount}}"{{if .Busy}} data-busy="1"{{end}}{{if .IsSelf}} data-self="1"{{end}}{{if or .Unverified .PendingKey .SetupPending}} data-locked="1"{{end}} data-fits="{{.Fits}}">
+  {{if .HasCustomIcon}}<div class="host-art" aria-hidden="true">
+    <img class="host-marker-img" src="/hosts/{{.ID}}/icon.png" alt="" width="52" height="52" loading="lazy" decoding="async">
   </div>{{end}}
   <div class="c-top">
     <span class="host">
@@ -609,8 +616,7 @@
     </span>
     {{if .OSShort}}<span class="os">{{.OSShort}}</span>
     {{else if .Address}}<details class="os host-address">
-      <summary aria-label="Host address for {{.Name}}">{{template "i-eye"}}<span class="host-address-mask" aria-hidden="true">••••••</span></summary>
-      <span class="host-address-value">{{.Address}}</span>
+      <summary><span class="host-address-label">Host address for {{.Name}}</span>{{template "i-eye"}}<span class="host-address-mask" aria-hidden="true">••••••</span><span class="host-address-value">{{.Address}}</span></summary>
     </details>{{end}}
   </div>
   {{if .Tags}}<div class="tags">{{range .Tags}}<span class="tag">{{.}}</span>{{end}}</div>{{end}}

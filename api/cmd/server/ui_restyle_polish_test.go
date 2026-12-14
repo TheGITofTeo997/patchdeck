@@ -48,7 +48,7 @@ func TestRestyleCardUsesClosedAddressDisclosure(t *testing.T) {
 	if err := nextTmpl.ExecuteTemplate(&out, "card", card); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`<details class="os host-address">`, `<summary aria-label="Host address for Lab router">`, `class="host-address-value">192.0.2.5</span>`, `data-addr="192.0.2.5"`} {
+	for _, want := range []string{`<details class="os host-address">`, `<summary><span class="host-address-label">Host address for Lab router</span>`, `class="host-address-value">192.0.2.5</span>`, `data-addr="192.0.2.5"`} {
 		mustContain(t, "host card", out.String(), want)
 	}
 	card.OSShort = "Debian"

@@ -53,14 +53,7 @@
         <label for="name">Name</label>
         <input id="name" name="name" value="{{.Name}}" placeholder="web-01" autocomplete="off" required>
       </div>
-      {{if eq .Mode "edit"}}<div class="field">
-        <label for="host_icon">Preset icon</label>
-        <select id="host_icon" name="host_icon">
-          <option value=""{{if not .Icon}} selected{{end}}>No icon</option>
-          {{range hostIcons}}<option value="{{.ID}}"{{if eq $.Icon .ID}} selected{{end}}>{{.Glyph}} {{.Label}}</option>{{end}}
-        </select>
-        <span class="hint">Used beside this host when no custom image is uploaded.</span>
-      </div>{{end}}
+      {{if .CustomIcon.Token}}{{template "host-icon-panel" .CustomIcon}}{{end}}
       {{if not .RestrictedEdit}}<div class="field">
         <label for="address">Address</label>
         <input id="address" name="address" value="{{.Address}}" placeholder="10.0.0.5 or host.example.com" autocomplete="off" required>
@@ -154,10 +147,10 @@
 
       <button type="submit" class="btn primary block">{{if eq .Mode "edit"}}Save changes{{else if .RestrictedSelected}}Save pending host{{else}}Add host{{end}}</button>
     </form>
+    {{if .CustomIcon.Token}}{{template "host-icon-forms" .CustomIcon}}{{end}}
   </div>
 
   {{if eq .Mode "edit"}}
-  {{if .CustomIcon.Token}}{{template "host-icon-panel" .CustomIcon}}{{end}}
   <div class="danger-zone">
     <h3>Delete host</h3>
     <p>Remove {{.Name}} and its stored credentials and scan history.</p>

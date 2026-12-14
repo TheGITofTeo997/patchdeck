@@ -27,7 +27,6 @@ func (h Host) AllowsStandardSSH() bool {
 
 type Host struct {
 	HasCustomIcon         bool                  `json:"-"`
-	Icon                  string                `json:"-"` // UI-only host icon ID
 	SetupMode             string                `json:"setup_mode"`
 	ID                    string                `json:"id"`
 	Name                  string                `json:"name"`

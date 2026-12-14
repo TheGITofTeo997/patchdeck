@@ -49,9 +49,6 @@ func Migrate(db *sql.DB) error {
 	if err := ensureHostColumn(db, "icon_png", "BLOB"); err != nil {
 		return err
 	}
-	if err := ensureHostColumn(db, "icon", "TEXT NOT NULL DEFAULT ''"); err != nil {
-		return err
-	}
 	if err := ensureHostColumn(db, "setup_mode", "TEXT NOT NULL DEFAULT 'standard'"); err != nil {
 		return err
 	}
@@ -314,7 +311,7 @@ func CreateHost(db *sql.DB, h models.Host) (string, error) {
 }
 
 func ListHosts(db *sql.DB) ([]models.Host, error) {
-	rows, err := db.Query(`SELECT id,name,address,port,ssh_user,auth_type,checks_enabled,auto_update_policy,host_key_required,host_key_trust_mode,host_key_pinned_fingerprint,host_key_trusted_fingerprint,host_key_pending_fingerprint,host_key_last_verified_at,tags_json,exclude_from_bulk,skip_scheduled_apply,created_at,setup_mode,icon,COALESCE(length(icon_png)>0,0) FROM hosts ORDER BY name`)
+	rows, err := db.Query(`SELECT id,name,address,port,ssh_user,auth_type,checks_enabled,auto_update_policy,host_key_required,host_key_trust_mode,host_key_pinned_fingerprint,host_key_trusted_fingerprint,host_key_pending_fingerprint,host_key_last_verified_at,tags_json,exclude_from_bulk,skip_scheduled_apply,created_at,setup_mode,COALESCE(length(icon_png)>0,0) FROM hosts ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +322,7 @@ func ListHosts(db *sql.DB) ([]models.Host, error) {
 		var checksEnabled, hostKeyRequired, excludeFromBulk, skipApply int
 		var hostKeyLastVerified sql.NullTime
 		var tagsJSON string
-		if err := rows.Scan(&h.ID, &h.Name, &h.Address, &h.Port, &h.SSHUser, &h.AuthType, &checksEnabled, &h.AutoUpdatePolicy, &hostKeyRequired, &h.HostKeyTrustMode, &h.HostKeyPinned, &h.HostKeyTrusted, &h.HostKeyPending, &hostKeyLastVerified, &tagsJSON, &excludeFromBulk, &skipApply, &h.CreatedAt, &h.SetupMode, &h.Icon, &h.HasCustomIcon); err != nil {
+		if err := rows.Scan(&h.ID, &h.Name, &h.Address, &h.Port, &h.SSHUser, &h.AuthType, &checksEnabled, &h.AutoUpdatePolicy, &hostKeyRequired, &h.HostKeyTrustMode, &h.HostKeyPinned, &h.HostKeyTrusted, &h.HostKeyPending, &hostKeyLastVerified, &tagsJSON, &excludeFromBulk, &skipApply, &h.CreatedAt, &h.SetupMode, &h.HasCustomIcon); err != nil {
 			return nil, err
 		}
 		h.SkipScheduledApply = skipApply == 1
@@ -372,7 +369,7 @@ func GetHost(db *sql.DB, id string) (models.Host, error) {
 	var checksEnabled, hostKeyRequired, excludeFromBulk, skipApply int
 	var hostKeyLastVerified sql.NullTime
 	var tagsJSON string
-	err := db.QueryRow(`SELECT id,name,address,port,ssh_user,auth_type,secret_cipher,checks_enabled,auto_update_policy,host_key_required,host_key_trust_mode,host_key_pinned_fingerprint,host_key_trusted_fingerprint,host_key_pending_fingerprint,host_key_last_verified_at,tags_json,exclude_from_bulk,skip_scheduled_apply,created_at,setup_mode,icon,COALESCE(length(icon_png)>0,0) FROM hosts WHERE id=?`, id).Scan(&h.ID, &h.Name, &h.Address, &h.Port, &h.SSHUser, &h.AuthType, &h.SecretCipher, &checksEnabled, &h.AutoUpdatePolicy, &hostKeyRequired, &h.HostKeyTrustMode, &h.HostKeyPinned, &h.HostKeyTrusted, &h.HostKeyPending, &hostKeyLastVerified, &tagsJSON, &excludeFromBulk, &skipApply, &h.CreatedAt, &h.SetupMode, &h.Icon, &h.HasCustomIcon)
+	err := db.QueryRow(`SELECT id,name,address,port,ssh_user,auth_type,secret_cipher,checks_enabled,auto_update_policy,host_key_required,host_key_trust_mode,host_key_pinned_fingerprint,host_key_trusted_fingerprint,host_key_pending_fingerprint,host_key_last_verified_at,tags_json,exclude_from_bulk,skip_scheduled_apply,created_at,setup_mode,COALESCE(length(icon_png)>0,0) FROM hosts WHERE id=?`, id).Scan(&h.ID, &h.Name, &h.Address, &h.Port, &h.SSHUser, &h.AuthType, &h.SecretCipher, &checksEnabled, &h.AutoUpdatePolicy, &hostKeyRequired, &h.HostKeyTrustMode, &h.HostKeyPinned, &h.HostKeyTrusted, &h.HostKeyPending, &hostKeyLastVerified, &tagsJSON, &excludeFromBulk, &skipApply, &h.CreatedAt, &h.SetupMode, &h.HasCustomIcon)
 	if err != nil {
 		return h, err
 	}
@@ -405,23 +402,18 @@ func GetHost(db *sql.DB, id string) (models.Host, error) {
 }
 
 // UpdateRestrictedHostMetadata changes only fields that do not affect verified SSH setup.
-func UpdateRestrictedHostMetadata(db *sql.DB, id, name string, tags []string, checks, skip bool, icon *string) error {
+func UpdateRestrictedHostMetadata(db *sql.DB, id, name string, tags []string, checks, skip bool) error {
 	if tags == nil {
 		tags = []string{}
 	}
 	data, _ := json.Marshal(tags)
-	result, err := db.Exec(`UPDATE hosts SET name=?, tags_json=?, checks_enabled=?, skip_scheduled_apply=?, icon=COALESCE(?,icon)
-		WHERE id=? AND setup_mode IN ('restricted_pending','restricted')`, name, string(data), boolToInt(checks), boolToInt(skip), icon, id)
+	result, err := db.Exec(`UPDATE hosts SET name=?, tags_json=?, checks_enabled=?, skip_scheduled_apply=?
+		WHERE id=? AND setup_mode IN ('restricted_pending','restricted')`, name, string(data), boolToInt(checks), boolToInt(skip), id)
 	return checkSetupUpdate(result, err)
 }
 
 func UpdateHost(db *sql.DB, h models.Host) error {
-	return UpdateHostWithIcon(db, h, nil)
-}
-
-// UpdateHostWithIcon saves the optional UI icon with the standard host edit.
-func UpdateHostWithIcon(db *sql.DB, h models.Host, icon *string) error {
-	res, err := db.Exec(`UPDATE hosts SET name=?, address=?, port=?, ssh_user=?, auth_type=?, secret_cipher=?, icon=COALESCE(?,icon) WHERE id=? AND setup_mode IN ('standard','')`, h.Name, h.Address, h.Port, h.SSHUser, h.AuthType, h.SecretCipher, icon, h.ID)
+	res, err := db.Exec(`UPDATE hosts SET name=?, address=?, port=?, ssh_user=?, auth_type=?, secret_cipher=? WHERE id=? AND setup_mode IN ('standard','')`, h.Name, h.Address, h.Port, h.SSHUser, h.AuthType, h.SecretCipher, h.ID)
 	if err != nil {
 		if isUniqueConstraintErr(err) {
 			return ErrHostExists

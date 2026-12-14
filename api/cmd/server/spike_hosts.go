@@ -24,7 +24,6 @@ import (
 // prefilled (write-only): a blank secret on edit keeps the stored one.
 type hostFormView struct {
 	CustomIcon                                         hostIconPanel
-	Icon                                               string
 	Mode                                               string // "new" | "edit"
 	ID, Name, Address                                  string
 	Port                                               int
@@ -258,14 +257,14 @@ func (a *app) nextHostEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	stored, _ := decodeHostSecrets(a.secrets, host.SecretCipher)
 	a.renderHostForm(w, withStored(hostFormView{
-		Mode: "edit", ID: host.ID, Name: host.Name, Address: host.Address, Port: host.Port, Icon: host.Icon, CustomIcon: iconPanel,
+		Mode: "edit", ID: host.ID, Name: host.Name, Address: host.Address, Port: host.Port, CustomIcon: iconPanel,
 		SSHUser: host.SSHUser, AuthType: host.AuthType, HostKeyTrustMode: mode, HostKeyPinned: host.HostKeyPinned,
 		Tags: strings.Join(host.Tags, ", "), ChecksEnabled: host.ChecksEnabled, SkipScheduledApply: host.SkipScheduledApply,
 	}, stored))
 }
 
 func restrictedEditView(host models.Host) hostFormView {
-	return hostFormView{Mode: "edit", RestrictedEdit: true, ID: host.ID, Name: host.Name, Icon: host.Icon,
+	return hostFormView{Mode: "edit", RestrictedEdit: true, ID: host.ID, Name: host.Name,
 		Tags: strings.Join(host.Tags, ", "), ChecksEnabled: host.ChecksEnabled, SkipScheduledApply: host.SkipScheduledApply}
 }
 
@@ -282,24 +281,14 @@ func (a *app) nextHostUpdate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	icon, err := submittedHostIcon(r.PostForm)
-	if err != nil {
-		http.Error(w, "Unknown host icon", http.StatusBadRequest)
-		return
-	}
-	selectedIcon := existing.Icon
-	if icon != nil {
-		selectedIcon = *icon
-	}
 	if !existing.AllowsStandardSSH() {
 		view := restrictedEditView(existing)
-		view.Icon = selectedIcon
 		view.CustomIcon = hostIconPanel{ID: id, HasIcon: existing.HasCustomIcon, Token: hostIconToken(r, id)}
 		name := strings.TrimSpace(r.PostForm.Get("name"))
 		tags, checks, skip := splitTags(r.PostForm.Get("tags")), formChecks(r), formSkip(r)
 		if name == "" {
 			view.Err = "Enter a host name."
-		} else if err := db.UpdateRestrictedHostMetadata(a.db, id, name, tags, checks, skip, icon); err != nil {
+		} else if err := db.UpdateRestrictedHostMetadata(a.db, id, name, tags, checks, skip); err != nil {
 			view.Err = "The host configuration changed. Refresh and try again."
 		}
 		if view.Err != "" {
@@ -313,7 +302,6 @@ func (a *app) nextHostUpdate(w http.ResponseWriter, r *http.Request) {
 	checks, skip := formChecks(r), formSkip(r)
 	editView := func(message string) hostFormView {
 		v := formViewFromReq("edit", id, req, checks, skip, message)
-		v.Icon = selectedIcon
 		v.CustomIcon = hostIconPanel{ID: id, HasIcon: existing.HasCustomIcon, Token: hostIconToken(r, id)}
 		return v
 	}
@@ -362,7 +350,7 @@ func (a *app) nextHostUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	updated := models.Host{ID: id, Name: req.Name, Address: req.Address, Port: req.Port, SSHUser: req.SSHUser, AuthType: req.AuthType, SecretCipher: enc}
-	if err := db.UpdateHostWithIcon(a.db, updated, icon); err != nil {
+	if err := db.UpdateHost(a.db, updated); err != nil {
 		msg := "Failed to update host."
 		if errors.Is(err, db.ErrHostExists) {
 			msg = "A host with the same address, port and SSH user already exists."
