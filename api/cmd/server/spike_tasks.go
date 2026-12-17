@@ -553,6 +553,10 @@ type selConfirmView struct {
 // nextSelConfirm renders the confirm for an action on the selected cards: the hosts it runs on,
 // the protected ones it includes on purpose, and what it leaves out and why.
 func (a *app) nextSelConfirm(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("kind") == tasks.KindReboot {
+		http.Error(w, "Reboot is only available from individual host details", http.StatusBadRequest)
+		return
+	}
 	kind, ok := taskKind(r.FormValue("kind"))
 	if !ok {
 		http.Error(w, "unknown action", http.StatusBadRequest)
@@ -615,6 +619,10 @@ func (a *app) nextTaskStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if scope := r.FormValue("scope"); scope == "all" || scope == "selected" {
+		if kind == tasks.KindReboot {
+			http.Error(w, "Reboot is only available from individual host details", http.StatusBadRequest)
+			return
+		}
 		views, err := a.nextHostViews()
 		if err != nil {
 			http.Error(w, "failed to load hosts", http.StatusInternalServerError)
@@ -665,6 +673,13 @@ func (a *app) nextTaskStart(w http.ResponseWriter, r *http.Request) {
 		(host.SetupMode != models.HostModeRestricted || (kind != tasks.KindScan && kind != tasks.KindApply)) {
 		http.Error(w, "Action unavailable for this host setup", http.StatusConflict)
 		return
+	}
+	if kind == tasks.KindReboot {
+		v, _, err := a.nextHostView(host.ID)
+		if err != nil || !v.CanReboot() {
+			http.Error(w, "Reboot unavailable for this host", http.StatusConflict)
+			return
+		}
 	}
 	if _, _, err := a.tasks.Start(kind, a.taskUser(r), []tasks.HostRef{{ID: host.ID, Name: host.Name}}); err != nil {
 		a.renderNext(w, "tasknote", map[string]any{"Msg": "Couldn't start: " + err.Error(), "Err": true})

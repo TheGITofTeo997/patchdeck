@@ -15,11 +15,19 @@ import (
 // fragments. The service-restart action lives in spike_restart.go (the smart, self-learning
 // restart); these handle the machine-level power controls and their recovery watch.
 
+func (v nextHostView) CanReboot() bool {
+	return v.RebootAny && !v.SetupPending && !v.Restricted && !v.Unverified && !v.PendingKey && !v.Busy
+}
+
 // nextRebootConfirm renders the confirm step before rebooting a host.
 func (a *app) nextRebootConfirm(w http.ResponseWriter, r *http.Request) {
 	v, _, err := a.nextHostView(chi.URLParam(r, "id"))
 	if err != nil {
 		http.Error(w, "host not found", http.StatusNotFound)
+		return
+	}
+	if !v.CanReboot() {
+		http.Error(w, "Reboot unavailable for this host", http.StatusConflict)
 		return
 	}
 	a.renderNext(w, "rebootconfirm", map[string]any{"ID": v.ID, "Name": v.Name, "Out": r.URL.Query().Get("out"), "Self": v.IsSelf})

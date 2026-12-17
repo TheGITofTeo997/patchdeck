@@ -609,7 +609,7 @@
 
 {{define "dot"}}<span id="dot-{{.HostID}}" class="dot {{if .Connected}}dot-up{{else}}dot-down{{end}}" title="{{if .Connected}}reachable{{else}}unreachable{{end}}" aria-label="{{if .Connected}}reachable{{else}}unreachable{{end}}"></span>{{end}}
 
-{{define "card"}}<article id="card-{{.ID}}" class="card {{if .Attn}}attn{{else}}calm{{end}}{{if .HasCustomIcon}} has-host-icon{{end}}" data-name="{{.Name}}" data-addr="{{.Address}}" data-tags="{{range .Tags}}{{.}} {{end}}" data-attn="{{if .Attn}}1{{else}}0{{end}}" data-updates="{{if gt .UpdateCount 0}}1{{else}}0{{end}}" data-reboot="{{if .RebootAny}}1{{else}}0{{end}}" data-restart="{{if .RestartOnly}}1{{else}}0{{end}}" data-updcount="{{.UpdateCount}}" data-seccount="{{.SecurityCount}}"{{if .Busy}} data-busy="1"{{end}}{{if .IsSelf}} data-self="1"{{end}}{{if or .Unverified .PendingKey .SetupPending}} data-locked="1"{{end}} data-fits="{{.Fits}}" data-stamp="{{.Stamp}}">
+{{define "card"}}<article id="card-{{.ID}}" class="card {{if .Attn}}attn{{else}}calm{{end}}{{if .HasCustomIcon}} has-host-icon{{end}}" data-name="{{.Name}}" data-addr="{{.Address}}" data-tags="{{range .Tags}}{{.}} {{end}}" data-attn="{{if .Attn}}1{{else}}0{{end}}" data-updates="{{if gt .UpdateCount 0}}1{{else}}0{{end}}" data-reboot="{{if .RebootAny}}1{{else}}0{{end}}" data-restart="{{if .RestartOnly}}1{{else}}0{{end}}" data-updcount="{{.UpdateCount}}" data-seccount="{{.SecurityCount}}"{{if .Busy}} data-busy="1"{{end}}{{if .IsSelf}} data-self="1"{{end}}{{if or .Unverified .PendingKey .SetupPending}} data-locked="1"{{end}} {{if .SetupPending}}data-setup-pending="1" {{end}}data-fits="{{.Fits}}" data-stamp="{{.Stamp}}">
   {{if .HasCustomIcon}}<div class="host-art" aria-hidden="true">
     <img class="host-marker-img" src="/hosts/{{.ID}}/icon.png" alt="" width="52" height="52" loading="lazy" decoding="async">
   </div>{{end}}
@@ -641,7 +641,6 @@
   <div id="scanarea-{{.ID}}">{{if .Busy}}<div hx-get="/hosts/{{.ID}}/taskpanel" hx-trigger="load" hx-swap="outerHTML"></div>{{end}}</div>
   {{/* Markers the dashboard counts for the "… all" buttons; the server applies the same rules. */}}
   {{if not (or .Unverified .PendingKey .SetupPending)}}{{if gt .UpdateCount 0}}<i hidden data-pdbulk="apply"></i>{{end}}
-  {{if and .RebootAny (not .IsSelf) (not .ExcludeFromBulk) (not .Restricted)}}<i hidden data-pdbulk="reboot"></i>{{end}}
   {{if and .RestartOnly (not .IsSelf) (not .ExcludeFromBulk) (not .Restricted)}}<i hidden data-pdbulk="restart"></i>{{end}}{{end}}
 </article>{{end}}
 
@@ -999,18 +998,20 @@
   }
   function groupKey(c,g){ if(g==='tags'){ var t=(c.getAttribute('data-tags')||'').trim(); return t?t.split(/\s+/)[0]:'Untagged'; } return c.getAttribute('data-attn')==='1'?'Needs attention':'Healthy'; }
   function updateSummary(cards){
-    var attn=0,upd=0,sec=0,e;
-    cards.forEach(function(c){ if(c.getAttribute('data-attn')==='1') attn++; upd+=num(c,'data-updcount'); sec+=num(c,'data-seccount'); });
+    var attn=0,upd=0,sec=0,reboot=0,restart=0,e;
+    cards.forEach(function(c){ if(c.getAttribute('data-attn')==='1') attn++; upd+=num(c,'data-updcount'); sec+=num(c,'data-seccount'); if(c.getAttribute('data-setup-pending')!=='1'){ reboot+=num(c,'data-reboot'); restart+=num(c,'data-restart'); } });
     if(e=document.getElementById('sumAttn')) e.textContent=attn;
     if(e=document.getElementById('sumAttnLabel')) e.textContent='host'+(attn===1?'':'s')+' need'+(attn===1?'s':'')+' attention';
     if(e=document.getElementById('statUpdates')) e.textContent=upd;
     if(e=document.getElementById('statSecurity')) e.textContent=sec;
+    if(e=document.getElementById('pendingReboots')) e.textContent=reboot;
+    if(e=document.getElementById('pendingRestarts')) e.textContent=restart;
     if(e=document.getElementById('kpiHealthy')) e.textContent=cards.length-attn;
     if(e=document.getElementById('kpiAttn')) e.textContent=attn;
     if(e=document.getElementById('healthbar')){ e.style.setProperty('--ok',cards.length-attn); e.style.setProperty('--n',cards.length||1); }
   }
   // Live-update the fleet-action buttons. Each eligible host's card carries a hidden bulk trigger
-  // ([data-pdbulk=reboot|restart|apply]); counting them gives exactly what the server gated on. As a
+  // ([data-pdbulk=restart|apply]); counting them gives exactly what the server gated on. As a
   // host clears (its re-scanned card drops the trigger) the count falls; at zero we hide the button
   // (and its confirm). Only ever hides — the buttons are server-rendered when first needed.
   function updateBulk(){
@@ -1027,7 +1028,6 @@
       else { b.hidden = !!(cf && !cf.hidden); }
       return n;
     }
-    upd('rebootAllBtn','rebootconfirm','[data-pdbulk="reboot"]');
     upd('restartAllBtn','restartconfirm','[data-pdbulk="restart"]');
     var applyN = upd('applyAllBtn','bulkconfirm','[data-pdbulk="apply"]');
     // The apply confirm carries its own host + total-update counts.

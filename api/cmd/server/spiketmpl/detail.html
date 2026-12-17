@@ -88,6 +88,7 @@
       {{if .V.Busy}}{{else if gt .V.UpdateCount 0}}<button class="btn primary" hx-get="/hosts/{{.V.ID}}/apply-confirm?ctx=detail" hx-target="#scanarea-{{.V.ID}}" hx-swap="innerHTML">Apply {{.V.UpdateCount}}</button>
       <button class="btn ghost" hx-post="/tasks" hx-vals='{"kind":"scan","host":"{{.V.ID}}"}' hx-target="#scanarea-{{.V.ID}}" hx-swap="innerHTML">Scan now</button>
       {{else}}<button class="btn primary" hx-post="/tasks" hx-vals='{"kind":"scan","host":"{{.V.ID}}"}' hx-target="#scanarea-{{.V.ID}}" hx-swap="innerHTML">Scan now</button>{{end}}
+      {{if .V.CanReboot}}<button class="btn danger" hx-get="/hosts/{{.V.ID}}/reboot-confirm?out=actionarea-{{.V.ID}}" hx-target="#actionarea-{{.V.ID}}" hx-swap="innerHTML">Reboot host</button>{{end}}
       {{if .V.HasScan}}<span class="age">scanned {{.V.ScanAge}}</span>{{end}}
     </div>
     {{end}}
@@ -154,7 +155,7 @@
   {{end}}
 
   {{if .V.IsSelf}}
-  <div class="selfnote">{{template "i-shield"}} <span>This host runs PatchDeck. It&rsquo;s kept out of &ldquo;Reboot all&rdquo; &mdash; rebooting it restarts PatchDeck itself, so it can&rsquo;t watch its own recovery (it reconnects on its own once it&rsquo;s back).</span></div>
+  <div class="selfnote">{{template "i-shield"}} <span>This host runs PatchDeck. Rebooting it also interrupts PatchDeck, which reconnects once the host is back.</span></div>
   {{end}}
 
   {{if .V.RebootAny}}
@@ -164,9 +165,9 @@
   <p class="formsub" style="margin:9px 0 7px">A live restart can&rsquo;t clear these &mdash; they came back flagged after a restart on the same boot, so they need a reboot to apply:</p>
   <div class="units">{{range .V.RebootServices}}<span class="pill warn">{{.}}</span>{{end}}</div>
   {{end}}
-  {{if not (or .V.SetupPending .V.Restricted)}}<div class="actionrow">
-    <button class="btn danger" hx-get="/hosts/{{.V.ID}}/reboot-confirm?out=actionarea-{{.V.ID}}" hx-target="#actionarea-{{.V.ID}}" hx-swap="innerHTML">Reboot host</button>
-  </div>{{end}}
+  {{if .V.Restricted}}
+  <p class="formsub">Restricted mode can detect when a reboot is needed, but cannot reboot the host. Reboot it manually as an administrator, then scan again.</p>
+  {{end}}
   {{end}}
 
   {{if .V.RestartServices}}
@@ -214,7 +215,6 @@
   {{if not (or .V.Unverified .V.SetupPending .V.Restricted)}}
   <div class="section-h">Power</div>
   <div class="actionrow">
-    {{if not .V.RebootAny}}<button class="btn ghost" hx-get="/hosts/{{.V.ID}}/reboot-confirm?out=pwrarea-{{.V.ID}}" hx-target="#pwrarea-{{.V.ID}}" hx-swap="innerHTML">Reboot host</button>{{end}}
     <button class="btn ghost" hx-get="/hosts/{{.V.ID}}/shutdown-confirm?out=pwrarea-{{.V.ID}}" hx-target="#pwrarea-{{.V.ID}}" hx-swap="innerHTML">Shut down</button>
   </div>
   <div id="pwrarea-{{.V.ID}}"></div>

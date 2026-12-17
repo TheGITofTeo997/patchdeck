@@ -429,6 +429,7 @@ func (a *app) renderNext(w http.ResponseWriter, name string, data any) {
 
 // nextSummary is the fleet-level "how are things" line above the host list.
 type nextSummary struct {
+	PendingReboots, PendingRestarts                   int
 	Total, NeedAttention, UpToDate, Updates, Security int
 	// RebootHosts is how many hosts a "Reboot all" would actually reboot: those that need a
 	// reboot (kernel or a reboot-only unit) minus the self-host and any operator-protected host.
@@ -453,6 +454,11 @@ func buildSummary(views []nextHostView) (nextSummary, []nextHostView, []nextHost
 		s.Total++
 		s.Updates += v.UpdateCount
 		s.Security += v.SecurityCount
+		if !v.SetupPending && v.RebootAny {
+			s.PendingReboots++
+		} else if !v.SetupPending && v.RestartOnly {
+			s.PendingRestarts++
+		}
 		if !v.SetupPending && !v.Restricted && v.RebootAny {
 			if v.IsSelf || v.ExcludeFromBulk {
 				s.RebootExcluded++
